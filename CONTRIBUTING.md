@@ -1,21 +1,17 @@
-# Contributing Guidelines
+# Contribute to the project
 
-## Code Standards
+Thanks for your interest in contributing! Please follow the guidelines below to ensure a smooth collaboration.
 
-### Comments and Documentation
-- **All code comments must be written in English**
-- Use clear, concise language
-- Document complex logic and algorithms
-- Include function/method documentation for public APIs
+## Report a bug or suggest an idea
+- Check if an issue already exists.
+- Describe the context, steps to reproduce, expected result, and environment.
 
-### Code Style
-- Follow C++17/23 standards if possible
-- Use meaningful variable and function names
-- Keep functions focused and single-purpose
-- Respect SOLID principles if possible.
-- Use modern C++ features whenever possible (smart pointers, range-based for loops, etc.)
-- Debug messages start with '[*]<text>.' and error follow the format '[!]<text>.'
+## Local development
+1. Fork and clone the repository.
+2. Install dependencies by running cmake (fetch content).
+3. Run tests by executing doUnitTest.exe or doStaticAnalysis.exe.
 
-### Git Commit Messages
-- Write commit messages in English
-- Commit will respect this format: refactor: (files or part impacted) <short description of the change>
+## Pull requests / Merge requests
+- Create a dedicated branch from the main branch.
+- Keep changes focused and update documentation if needed.
+- Check formatting and linters before submitting.

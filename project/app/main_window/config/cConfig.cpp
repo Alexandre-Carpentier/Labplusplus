@@ -28,14 +28,11 @@
 #include "cOscope.h"
 #include "c6510ui.h"
 
-
-
 cConfig::cConfig(wxWindow* inst, std::shared_ptr <cDeviceMonitor> devmon, cSignalTable* signal_table)
 {
 	std::cout << "cConfig ctor...\n"; 
 	inst_ = inst; // wxFrame is the parent
 	devmon_ = devmon;
-	
 
 	config_leftpanel_ = new wxPanel(inst, IDC_CONFIG_LEFT_PAN, wxDefaultPosition, inst->FromDIP(wxSize(300, 600)));
 	config_leftpanel_->SetBackgroundColour(wxColor(220, 220, 225));

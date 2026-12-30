@@ -31,9 +31,9 @@ HOMEPAGE_URL https://github.com/Alexandre-Carpentier/Labplusplus
 
 message("[*] Configuring ${PROJECT_NAME}...")
 
-# deprecated project(legacy)
+# legacy project
 add_subdirectory(project) 
-# new modern codebase 2026-05-08 
-add_subdirectory(application)
+
+add_subdirectory(ai-check-arch) 
 
 message("[*] ${PROJECT_NAME} built.")
