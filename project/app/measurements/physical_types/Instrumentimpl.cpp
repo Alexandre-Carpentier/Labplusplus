@@ -166,20 +166,7 @@ void IInstrument::Oscopeimpl::load_combobox(wxComboBox* combo, double floating)
 
 void IInstrument::Oscopeimpl::DestroySubsystem()
 {
-	// Destroy and release previous ressource
-
-	std::cout << "[*] cMeasurementmanager->getInstance()\n";
-	cMeasurementmanager* meas_manager = meas_manager->getInstance();
-	bool isDestroyed = meas_manager->destroy_subsystem(VOLTAGE_CONTROLER_INSTR);
-	// If item destroyed delete from memory
-	if (isDestroyed)
-	{
-		std::cout << "[*] [delete] m_oscope_ in cOscope.cpp\n";
-
-		delete m_oscope_;
-		m_oscope_ = nullptr;
-	}
-	return;
+	cMeasurementmanager::getInstance()->DestroySubsystem(m_oscope_);
 }
 
 

@@ -1039,6 +1039,7 @@ cDaqmx::cDaqmx(wxWindow* inst, cPlot* cplot, cSignalTable* signal_table)
 
 cDaqmx::~cDaqmx()
 {
+	cMeasurementmanager::getInstance()->DestroySubsystem(m_daq_);
 	// Serialize 
 	save_current_chan_config(label.channel_index);
 	serialize(config.device_name.ToStdString());
@@ -1975,21 +1976,8 @@ wxArrayString cDaqmx::LoadScalePresetArray(wxString filename)
 
 void cDaqmx::OnDaqAddrSelBtn(wxCommandEvent& evt)
 {
-	// Destroy and release previous ressource
-
-	std::cout << "[*] cMeasurementmanager->getInstance()\n";
-	meas_manager = meas_manager->getInstance();
-
-	// Destroy item in the list
-	bool isDestroyed = meas_manager->destroy_subsystem(DAQ_INSTR);
-	// If item destroyed delete from memory
-	if (isDestroyed)
-	{
-		std::cout << "[*] [delete] m_daq in cDaqmx.cpp\n";
-
-		delete m_daq_;
-		m_daq_ = nullptr;
-	}
+	meas_manager = cMeasurementmanager::getInstance();
+	meas_manager->DestroySubsystem(m_daq_);
 
 	// Read the new sub system name selected
 	wxString current_device = this->addr_ctrl->GetValue();

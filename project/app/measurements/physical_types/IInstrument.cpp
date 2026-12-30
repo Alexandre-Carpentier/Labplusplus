@@ -229,20 +229,7 @@ void IInstrument::Instrumentimpl::load_combobox(wxComboBox* combo, double floati
 
 void IInstrument::Instrumentimpl::DestroySubsystem()
 {
-	// Destroy and release previous ressource
-
-	std::cout << "[*] cMeasurementmanager->getInstance()\n";
-	cMeasurementmanager* meas_manager = meas_manager->getInstance();
-	bool isDestroyed = meas_manager->destroy_subsystem(VOLTAGE_CONTROLER_INSTR);
-	// If item destroyed delete from memory
-	if (isDestroyed)
-	{
-		std::cout << "[*] [delete] m_instr in cOscope.cpp\n";
-
-		delete m_instr;
-		m_instr = nullptr;
-	}
-	return;
+	cMeasurementmanager::getInstance()->DestroySubsystem(m_instr);
 }
 
 
@@ -526,8 +513,7 @@ IInstrument::~IInstrument()
 {
 	std::cout << "[*] IInstrument dtor...\n";
 
-	cMeasurementmanager* meas_manager = meas_manager->getInstance();
-	meas_manager->destroy_subsystem(MEAS_TYPE::VOLTAGE_CONTROLER_INSTR);
+	pimpl->DestroySubsystem();
 	pimpl->save_table_values();
 }
 

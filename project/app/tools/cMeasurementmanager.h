@@ -39,7 +39,8 @@ public:
 	void destroy_measurement_pool();
 	void start_all_devices();
 	void stop_all_devices();
-	bool destroy_subsystem(MEAS_TYPE type);
+	/// Unregister and delete only the panel's driver, clearing its pointer.
+	void DestroySubsystem(cMeasurement*& measurement);
 };
 
 

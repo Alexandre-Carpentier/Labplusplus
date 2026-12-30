@@ -5,6 +5,7 @@
 // Copyright:   (c) Alexandre CARPENTIER
 // Licence:     LGPL-2.1-or-later
 /////////////////////////////////////////////////////////////////////////////
+
 #include "cMain.h"
 #include <wx/wx.h>
 #include <wx/frame.h>
@@ -52,7 +53,7 @@ EVT_MAXIMIZE(cMain::Maximizeevt)
 wxEND_EVENT_TABLE()
 
 
-cMain::cMain() : wxFrame(nullptr, wxID_ANY, "Labplusplus - Alexandre CARPENTIER - 2026-05-08 - 1.8(Canopee)", wxPoint(200, 100), wxSize(1200, 600)), devmon(std::make_shared<cDeviceMonitor>())
+cMain::cMain() : wxFrame(nullptr, wxID_ANY, "Labplusplus - Alexandre CARPENTIER - 2026-12-30 - 1.8(Sibelius)", wxPoint(200, 100), wxSize(1200, 600)), devmon(std::make_shared<cDeviceMonitor>())
 {
 #ifdef _DEBUG
 	//_crtBreakAlloc = 248;	

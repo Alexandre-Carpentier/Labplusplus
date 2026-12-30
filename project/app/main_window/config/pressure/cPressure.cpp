@@ -149,9 +149,7 @@ cPressure::cPressure(wxWindow* inst, std::shared_ptr <cDeviceMonitor> devmon, cS
 
 cPressure::~cPressure()
 {
-	// Free memory on heap
-	cMeasurementmanager* meas_manager = meas_manager->getInstance();
-	meas_manager->destroy_subsystem(MEAS_TYPE::PRESSURE_CONTROLER_INSTR);
+	DestroySubsystem();
 }
 
 void cPressure::RefreshPort()
@@ -246,20 +244,7 @@ void cPressure::load_combobox(wxComboBox* combo, double floating)
 
 void cPressure::DestroySubsystem()
 {
-	// Destroy and release previous ressource
-
-	std::cout << "[*] cMeasurementmanager->getInstance()\n";
-	cMeasurementmanager* meas_manager = meas_manager->getInstance();
-	bool isDestroyed = meas_manager->destroy_subsystem(PRESSURE_CONTROLER_INSTR);
-	// If item destroyed delete from memory
-	if (isDestroyed)
-	{
-		std::cout << "[*] [delete] m_pressure_ in cPressure.cpp\n";
-
-		delete m_pressure_;
-		m_pressure_ = nullptr;
-	}
-	return;
+	cMeasurementmanager::getInstance()->DestroySubsystem(m_pressure_);
 }
 
 void cPressure::set_table(cTable* m_table)

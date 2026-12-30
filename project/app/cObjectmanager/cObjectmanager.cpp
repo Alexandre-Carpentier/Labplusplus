@@ -51,18 +51,6 @@ void cObjectmanager::kill()
         // m_config_ = nullptr;
     }
 
-    // [*] Free heap memory 
-    cMeasurementmanager* meas_manager = cMeasurementmanager::getInstance();
-    bool isDestroyed = meas_manager->destroy_subsystem(MEAS_TYPE::DAQ_INSTR);
-
-    // [*] If item destroyed delete from memory
-    if (isDestroyed)
-    {
-        std::cout << "[*] [delete] m_daq in cDaqmx.cpp\n";
-        if (m_daq_)
-        {
-            delete m_daq_;
-            m_daq_ = nullptr;
-        }
-    }
+    // cConfig owns the DAQ panel, which releases its own driver.
+    m_daq_ = nullptr;
 }

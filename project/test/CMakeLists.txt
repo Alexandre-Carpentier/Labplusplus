@@ -35,3 +35,19 @@ add_executable(sample_row_test SampleRowTest.cpp)
 add_test(NAME sample_row COMMAND sample_row_test)
 
 message("[*] ${PROJECT_NAME} built.")
+if(TARGET labapp)
+    set(voltageDir ../app/measurements/physical_types/voltage)
+    add_executable(measurement_pool_test
+        MeasurementPoolTest.cpp
+        ../app/tools/cMeasurementmanager.cpp
+        ../app/measurements/cMeasurement.cpp
+        ${voltageDir}/dc_supply/cSupplysim.cpp
+        ${voltageDir}/dc_supply/cSupplyrssim.cpp
+        ${voltageDir}/oscopes/cOscopesim.cpp
+        ${voltageDir}/daq/keithley_6510/c6510sim.cpp)
+    target_include_directories(measurement_pool_test PRIVATE $<TARGET_PROPERTY:labapp,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(measurement_pool_test PRIVATE $<TARGET_PROPERTY:labapp,COMPILE_DEFINITIONS>)
+    get_directory_property(wxLibraries DIRECTORY ../app DEFINITION wxWidgets_LIBRARIES)
+    target_link_libraries(measurement_pool_test PRIVATE ${wxLibraries})
+    add_test(NAME measurement_pool COMMAND measurement_pool_test)
+endif()

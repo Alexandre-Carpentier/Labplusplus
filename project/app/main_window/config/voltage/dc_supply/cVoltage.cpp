@@ -103,9 +103,7 @@ cVoltage::cVoltage(wxWindow* inst, std::shared_ptr<cDeviceMonitor> devmon, cSign
 
 cVoltage::~cVoltage()
 {
-	// Free memory on heap
-	cMeasurementmanager* meas_manager = meas_manager->getInstance();
-	meas_manager->destroy_subsystem(MEAS_TYPE::VOLTAGE_CONTROLER_INSTR);
+	DestroySubsystem();
 }
 
 void cVoltage::RefreshPort()
@@ -203,20 +201,7 @@ void cVoltage::load_combobox(wxComboBox* combo, double floating)
 
 void cVoltage::DestroySubsystem()
 {
-	// Destroy and release previous ressource
-
-	std::cout << "[*] cMeasurementmanager->getInstance()\n";
-	cMeasurementmanager* meas_manager = meas_manager->getInstance();
-	bool isDestroyed = meas_manager->destroy_subsystem(VOLTAGE_CONTROLER_INSTR);
-	// If item destroyed delete from memory
-	if (isDestroyed)
-	{
-		std::cout << "[*] [delete] m_voltage_ in cVoltage.cpp\n";
-
-		delete m_voltage_;
-		m_voltage_ = nullptr;
-	}
-	return;
+	cMeasurementmanager::getInstance()->DestroySubsystem(m_voltage_);
 }
 
 void cVoltage::set_table(cTable* m_table)

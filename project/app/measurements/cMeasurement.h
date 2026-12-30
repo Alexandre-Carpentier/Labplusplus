@@ -7,6 +7,8 @@
 /////////////////////////////////////////////////////////////////////////////
 #pragma once
 
+#include <atomic>
+#include <cstdint>
 #include <string>
 #include <print>
 #include <array>
@@ -85,9 +87,18 @@ public:
 
 class cMeasurement {
 private:
+	inline static std::atomic_uint64_t nextInstanceId{1};
+	const std::uint64_t instanceId = nextInstanceId.fetch_add(1, std::memory_order_relaxed);
 	DATAS result_struct;
 	CURRENT_DEVICE_CONFIG_STRUCT config_struct_;
 public:
+	cMeasurement() = default;
+	cMeasurement(const cMeasurement&) = delete;
+	cMeasurement& operator=(const cMeasurement&) = delete;
+
+	/// Identify this driver independently of its model and device type.
+	std::uint64_t InstanceId() const noexcept { return instanceId; }
+
 	/// Allow device cleanup when deleting through a measurement pointer.
 	virtual ~cMeasurement() = default;
 

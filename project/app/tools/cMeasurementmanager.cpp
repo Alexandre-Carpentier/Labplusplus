@@ -6,6 +6,7 @@
 // Licence:     LGPL-2.1-or-later
 /////////////////////////////////////////////////////////////////////////////
 #include "cMeasurementmanager.h"
+#include <algorithm>
 #include "cMeasurementControler.h"
 
 cMeasurementmanager* cMeasurementmanager::getInstance()
@@ -22,7 +23,8 @@ void cMeasurementmanager::set_measurement_controler(std::shared_ptr<cMeasurement
 
 void cMeasurementmanager::set_measurement(cMeasurement* measurement)
 {
-	m_meas_pool.push_back(measurement);
+	if (measurement && std::find(m_meas_pool.begin(), m_meas_pool.end(), measurement) == m_meas_pool.end())
+		m_meas_pool.push_back(measurement);
 }
 
 std::shared_ptr<cMeasurementControler> cMeasurementmanager::get_measurement_controler()
@@ -97,27 +99,18 @@ void cMeasurementmanager::stop_all_devices()
 	}
 }
 
-bool cMeasurementmanager::destroy_subsystem(MEAS_TYPE type)
+void cMeasurementmanager::DestroySubsystem(cMeasurement*& measurement)
 {
-	if (get_measurement_pool_size() < 1)
-	{
-		std::cout << "[*] No subsystem to destroy\n";
-		return false;
-	}
+	if (!measurement)
+		return;
 
-	int i = 0;
-	for (auto meas : m_meas_pool)
-	{
-		if (meas->device_type() == type)
-		{
-			m_meas_pool.erase(m_meas_pool.begin() + i);
-			std::cout << "[*] ";
-			std::cout << meas->device_name();
-			std::cout << " subsystem destroyed\n";
-			return true;
-		}
-		i++;
-	}
+	const auto instanceId = measurement->InstanceId();
+	const auto it = std::find_if(m_meas_pool.begin(), m_meas_pool.end(),
+		[instanceId](const cMeasurement* candidate) { return candidate->InstanceId() == instanceId; });
+	if (it == m_meas_pool.end())
+		return;
 
-	return false;
+	m_meas_pool.erase(it);
+	delete measurement;
+	measurement = nullptr;
 }
