@@ -113,8 +113,8 @@ void wxScaleButton::slider_reset()
 
 void wxScaleButton::set_scale_factor(int factor)
 {
-    std::cout << "cObjectmanager->getInstance()\n";
-    cObjectmanager* obj_manager = obj_manager->getInstance();
+    std::cout << "cObjectmanager::getInstance()\n";
+    cObjectmanager* obj_manager = cObjectmanager::getInstance();
 
     cPlot* m_plot = obj_manager->get_plot();
 
@@ -128,8 +128,8 @@ int wxScaleButton::get_scale_factor()
 
 void wxScaleButton::OnAutoscaleSignalChanged(wxEvent& event)
 {
-    std::cout << "cObjectmanager->getInstance()\n";
-    cObjectmanager* obj_manager = obj_manager->getInstance();
+    std::cout << "cObjectmanager::getInstance()\n";
+    cObjectmanager* obj_manager = cObjectmanager::getInstance();
 
     cPlot* m_plot = obj_manager->get_plot();
 

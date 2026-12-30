@@ -199,8 +199,8 @@ cMain::cMain() : wxFrame(nullptr, wxID_ANY, "Labplusplus - Alexandre CARPENTIER 
 	////////////////////////////////////////////////////////////////////////////////
 	// OBJECT MANAGER
 	////////////////////////////////////////////////////////////////////////////////
-	std::cout << "cObjectmanager->getInstance()\n";
-	cObjectmanager* manager = manager->getInstance();
+	std::cout << "cObjectmanager::getInstance()\n";
+	cObjectmanager* manager = cObjectmanager::getInstance();
 
 	////////////////////////////////////////////////////////////////////////////////
 	// MENUBAR
@@ -409,7 +409,6 @@ cMain::cMain() : wxFrame(nullptr, wxID_ANY, "Labplusplus - Alexandre CARPENTIER 
 	//this->SetMinSize(s);
 	//this->SetClientSize(this->FromDIP(wxSize(400, 300)));
 
-	cMeasurementmanager meas_manager;
 }
 
 void cMain::OnCloseWindow(wxCloseEvent& event)
@@ -424,10 +423,12 @@ cMain::~cMain()
 	////////////////////////////////////////////////////////////////////////////////
 	// OBJECT MANAGER
 	////////////////////////////////////////////////////////////////////////////////
-	std::cout << "cObjectmanager->getInstance()\n";
-	cObjectmanager* manager = manager->getInstance();
+	std::cout << "cObjectmanager::getInstance()\n";
+	cObjectmanager* manager = cObjectmanager::getInstance();
 	m_graphrender.reset();
 	m_statrender.reset();
+	if (cfg_saver)
+		cfg_saver->save_table();
 	manager->kill();
 
 	if (this->GetHWND())

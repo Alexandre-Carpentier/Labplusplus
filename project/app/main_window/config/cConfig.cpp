@@ -179,7 +179,7 @@ cConfig::cConfig(wxWindow* inst, std::shared_ptr <cDeviceMonitor> devmon, cSigna
 	daq6510_struct.PStop = nullptr;
 	plugin_vec.push_back(daq6510_struct);
 
-	cObjectmanager* manager = manager->getInstance();// Singleton...bad
+	cObjectmanager* manager = cObjectmanager::getInstance();
 	manager->set_daqmx(m_daqmx); // Singleton saver...bad
 	manager->set_pressuredevice(m_pressure); // Singleton saver...bad
 	manager->set_voltagedevice(m_voltage); // Singleton saver...bad

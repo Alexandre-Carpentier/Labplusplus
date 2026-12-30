@@ -165,7 +165,6 @@ void IInstrument::Instrumentimpl::RefreshPort()
 {
 	std::wcout << L"[*] Refresh port called\n";
 
-	//cDeviceMonitor* devmon = devmon->getInstance();
 	std::vector<cDev> dev_list = devmon_->get_device_vec();
 	addr_ctrl->Clear();
 
@@ -231,8 +230,8 @@ void IInstrument::Instrumentimpl::DestroySubsystem()
 {
 	// Destroy and release previous ressource
 
-	std::cout << "[*] cMeasurementmanager->getInstance()\n";
-	cMeasurementmanager* meas_manager = meas_manager->getInstance();
+	std::cout << "[*] cMeasurementmanager::getInstance()\n";
+	cMeasurementmanager* meas_manager = cMeasurementmanager::getInstance();
 	bool isDestroyed = meas_manager->destroy_subsystem(VOLTAGE_CONTROLER_INSTR);
 	// If item destroyed delete from memory
 	if (isDestroyed)
@@ -386,7 +385,7 @@ void IInstrument::Instrumentimpl::OnOscopeAddrSelBtn(wxCommandEvent& evt)
 
 	// get singleton
 
-	cMeasurementmanager* meas_manager = meas_manager->getInstance();
+	cMeasurementmanager* meas_manager = cMeasurementmanager::getInstance();
 
 	// Read the new sub system name selected
 	wxString current_device = addr_ctrl->GetValue();
@@ -488,8 +487,8 @@ void IInstrument::Instrumentimpl::EnableOscopeChannel(bool isDisplayed)
 		}
 
 		// Update signals in GUI
-		std::cout << "cObjectmanager->getInstance()\n";
-		cObjectmanager* object_manager = object_manager->getInstance();
+		std::cout << "cObjectmanager::getInstance()\n";
+		cObjectmanager* object_manager = cObjectmanager::getInstance();
 		cPlot* m_plot = object_manager->get_plot();
 		m_plot->update_gui();
 	}
@@ -502,8 +501,8 @@ void IInstrument::Instrumentimpl::EnableOscopeChannel(bool isDisplayed)
 		}
 
 		// Update signals in GUI
-		std::cout << "cObjectmanager->getInstance()\n";
-		cObjectmanager* object_manager = object_manager->getInstance();
+		std::cout << "cObjectmanager::getInstance()\n";
+		cObjectmanager* object_manager = cObjectmanager::getInstance();
 		cPlot* m_plot = object_manager->get_plot();
 		m_plot->update_gui();
 	}
@@ -526,7 +525,7 @@ IInstrument::~IInstrument()
 {
 	std::cout << "[*] IInstrument dtor...\n";
 
-	cMeasurementmanager* meas_manager = meas_manager->getInstance();
+	cMeasurementmanager* meas_manager = cMeasurementmanager::getInstance();
 	meas_manager->destroy_subsystem(MEAS_TYPE::VOLTAGE_CONTROLER_INSTR);
 	pimpl->save_table_values();
 }

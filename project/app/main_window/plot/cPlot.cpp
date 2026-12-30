@@ -17,8 +17,8 @@ cPlot::cPlot(wxWindow* inst, int nbPoints, cSignalTable* signal_table)
 	sig_ = signal_table;
 	std::cout << "cPlot ctor...\n";
 
-	std::cout << "cMeasurementmanager->getInstance()\n";
-	meas_manager = meas_manager->getInstance();
+	std::cout << "cMeasurementmanager::getInstance()\n";
+	meas_manager = cMeasurementmanager::getInstance();
 
 	plot_leftpanel_ = new wxPanel(inst, PLOTLEFTPANEL, wxDefaultPosition, inst->FromDIP(wxSize(300, 600)));
 	plot_leftpanel_->SetBackgroundColour(wxColor(220, 220, 225));

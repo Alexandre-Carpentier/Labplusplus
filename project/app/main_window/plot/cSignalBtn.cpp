@@ -289,8 +289,8 @@ void wxCustomButton::render(wxDC& dc)
 
 void wxCustomButton::OnPickerChanged(wxColourPickerEvent& event)
 {
-    std::cout << "cObjectmanager->getInstance()\n";
-    cObjectmanager* obj_manager = obj_manager->getInstance();
+    std::cout << "cObjectmanager::getInstance()\n";
+    cObjectmanager* obj_manager = cObjectmanager::getInstance();
 
     cPlot* m_plot = obj_manager->get_plot();
 
@@ -300,8 +300,8 @@ void wxCustomButton::OnPickerChanged(wxColourPickerEvent& event)
 
 void wxCustomButton::OnShowSignalChanged(wxEvent& event)
 {
-    std::cout << "cObjectmanager->getInstance()\n";
-    cObjectmanager* obj_manager = obj_manager->getInstance();
+    std::cout << "cObjectmanager::getInstance()\n";
+    cObjectmanager* obj_manager = cObjectmanager::getInstance();
 
     cPlot* m_plot = obj_manager->get_plot();
 
@@ -312,8 +312,8 @@ void wxCustomButton::OnShowSignalChanged(wxEvent& event)
 
 void wxCustomButton::OnFilterThresholdSignalChanged(wxEvent& event)
 {
-    std::cout << "cObjectmanager->getInstance()\n";
-    cObjectmanager* obj_manager = obj_manager->getInstance();
+    std::cout << "cObjectmanager::getInstance()\n";
+    cObjectmanager* obj_manager = cObjectmanager::getInstance();
 
     cPlot* m_plot = obj_manager->get_plot();
 
@@ -340,8 +340,8 @@ void wxCustomButton::OnFilterThresholdSignalChanged(wxEvent& event)
 
 void wxCustomButton::OnFilterSignalChanged(wxEvent& event)
 {
-    std::cout << "cObjectmanager->getInstance()\n";
-    cObjectmanager* obj_manager = obj_manager->getInstance();
+    std::cout << "cObjectmanager::getInstance()\n";
+    cObjectmanager* obj_manager = cObjectmanager::getInstance();
 
     cPlot* m_plot = obj_manager->get_plot();
 
@@ -405,8 +405,8 @@ void wxCustomButton::keyReleased(wxKeyEvent& event) {}
 
 void wxCustomButton::reset_stat(wxEvent& event)
 {
-    std::cout << "cObjectmanager->getInstance()\n";
-    cObjectmanager* obj_manager = obj_manager->getInstance();
+    std::cout << "cObjectmanager::getInstance()\n";
+    cObjectmanager* obj_manager = cObjectmanager::getInstance();
 
     cPlot* m_plot = obj_manager->get_plot();
     m_plot->reset_chan_statistic_labels(this->GetId());

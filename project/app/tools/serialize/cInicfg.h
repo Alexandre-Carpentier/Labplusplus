@@ -6,22 +6,16 @@
 // Licence:     LGPL-2.1-or-later
 /////////////////////////////////////////////////////////////////////////////
 #pragma once
-#include <string>
-#include <wx/fileconf.h>
-
-class cObjectmanager;
-class cTable;
 
 class cInicfg
 {
 private:
-	// C:\Users\The Hive\AppData\Roaming
-	std::string configfile = "Lab++TableConfig.ini";
-	wxFileConfig* cfg = nullptr; 
-	void load_table(void);
-	void save_table(void);
-public:
-	cInicfg();
-	~cInicfg();
-};
+	void load_table();
 
+public:
+	/// Load the persisted cycle columns when the grid is available.
+	cInicfg();
+
+	/// Save the active rows while the main window still owns the grid.
+	void save_table();
+};

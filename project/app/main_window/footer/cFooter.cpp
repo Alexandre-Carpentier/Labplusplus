@@ -29,10 +29,10 @@ cFooter::cFooter(wxWindow* inst, cPlot* m_plot, cTable* m_table, cConfig* m_conf
 	m_table_ = m_table;
 	m_config_ = m_config;
 
-	std::cout << "cObjectmanager->getInstance()\n";
-	obj_manager = obj_manager->getInstance();
-	std::cout << "cMeasurementmanager->getInstance()\n";
-	meas_manager = meas_manager->getInstance();
+	std::cout << "cObjectmanager::getInstance()\n";
+	obj_manager = cObjectmanager::getInstance();
+	std::cout << "cMeasurementmanager::getInstance()\n";
+	meas_manager = cMeasurementmanager::getInstance();
 
 	hfootersizer = new wxBoxSizer(wxHORIZONTAL);
 
@@ -257,7 +257,6 @@ void cFooter::startButtonClicked(wxCommandEvent& evt)
 		////////////////////////////////////////////////////////////////////////////////
 		// STOP LOOK UP FOR DEVICE
 		////////////////////////////////////////////////////////////////////////////////
-		//cDeviceMonitor* devmon = devmon->getInstance();
 		//devmon->lookup_stop();
 		//cMain* m_main = nullptr;
 		//m_main = dynamic_cast<cMain*>(inst_);
@@ -646,7 +645,6 @@ void cFooter::FinishAcquisition()
 		////////////////////////////////////////////////////////////////////////////////
 		// START LOOK UP FOR DEVICE
 		////////////////////////////////////////////////////////////////////////////////
-		//cDeviceMonitor* devmon = devmon->getInstance();
 
 		//devmon->lookup_start();
 	}

@@ -753,7 +753,7 @@ void cDurationStatisticCtrl::Notify()
 	cycle_step_state->SetLabelText(performed);
 
 	// Update % in status bar
-	cObjectmanager* object_manager = object_manager->getInstance();
+	cObjectmanager* object_manager = cObjectmanager::getInstance();
 	wxStatusBar* statusbar = object_manager->get_status_bar();
 	wxString statusstr = wxString::Format("%zu %% performed...", (current_cycle * 100) / total_cycle);
 	statusbar->SetLabelText(statusstr);

@@ -1908,8 +1908,8 @@ void cDaqmx::update_graph_names()
 	{
 		if (config.channel_enabled[chan_ind])
 		{
-			std::cout << "cObjectmanager->getInstance()\n";
-			cObjectmanager* object_manager = object_manager->getInstance();
+			std::cout << "cObjectmanager::getInstance()\n";
+			cObjectmanager* object_manager = cObjectmanager::getInstance();
 			cPlot* m_plot = object_manager->get_plot();
 			std::cout << "update_graph_names" << config.channel_name.at(chan_ind) << "\n";
 
@@ -1977,8 +1977,8 @@ void cDaqmx::OnDaqAddrSelBtn(wxCommandEvent& evt)
 {
 	// Destroy and release previous ressource
 
-	std::cout << "[*] cMeasurementmanager->getInstance()\n";
-	meas_manager = meas_manager->getInstance();
+	std::cout << "[*] cMeasurementmanager::getInstance()\n";
+	meas_manager = cMeasurementmanager::getInstance();
 
 	// Destroy item in the list
 	bool isDestroyed = meas_manager->destroy_subsystem(DAQ_INSTR);
@@ -2297,8 +2297,8 @@ void cDaqmx::OnDaqChanNameModified(wxCommandEvent& evt)
 	// Filter click from previous and next
 	if (evt.GetId() == IDCCHANNAME)
 	{
-		std::cout << "cObjectmanager->getInstance()\n";
-		cObjectmanager* object_manager = object_manager->getInstance();
+		std::cout << "cObjectmanager::getInstance()\n";
+		cObjectmanager* object_manager = cObjectmanager::getInstance();
 		cPlot* m_plot = object_manager->get_plot();
 		std::cout << chan_name->GetValue().ToStdString() << "\n";
 
@@ -2314,8 +2314,8 @@ void cDaqmx::OnDaqChanNameModified(wxCommandEvent& evt)
 
 void cDaqmx::OnDaqChanPhysicalAddressNameModified(wxCommandEvent& evt)
 {
-	std::cout << "cObjectmanager->getInstance()\n";
-	cObjectmanager* object_manager = object_manager->getInstance();
+	std::cout << "cObjectmanager::getInstance()\n";
+	cObjectmanager* object_manager = cObjectmanager::getInstance();
 	cPlot* m_plot = object_manager->get_plot();
 
 	m_plot->update_chan_physical_name_to_gui(chan_addr_ctrl->GetValue().ToStdString(), label.channel_index);
@@ -2437,8 +2437,8 @@ void cDaqmx::OnDaqChanTypeModified(wxCommandEvent& evt)
 	}
 
 
-	std::cout << "cObjectmanager->getInstance()\n";
-	cObjectmanager* object_manager = object_manager->getInstance();
+	std::cout << "cObjectmanager::getInstance()\n";
+	cObjectmanager* object_manager = cObjectmanager::getInstance();
 	cPlot* m_plot = object_manager->get_plot();
 	m_plot->update_chan_physical_unit_to_gui("°C", label.channel_index); // If temperature measurement then update unit in channel listed in graph
 
@@ -2580,15 +2580,15 @@ void cDaqmx::UpdateChannelSig(bool isDisplayed)
 {
 	if (!isDisplayed)
 	{
-		std::cout << "cSignalTable->getInstance()\n";
+		std::cout << "cSignalTable::getInstance()\n";
 		if (!signal_table_->sig_remove(MEAS_TYPE::DAQ_INSTR, label.channel_index))
 		{
 			MessageBox(nullptr, L"Critical error at sig_remove in cSignalTable, cannot delete the signal.", L"[!] Critical failure.", S_OK);
 		}
 
 		// Update signals in GUI
-		std::cout << "cObjectmanager->getInstance()\n";
-		cObjectmanager* object_manager = object_manager->getInstance();
+		std::cout << "cObjectmanager::getInstance()\n";
+		cObjectmanager* object_manager = cObjectmanager::getInstance();
 		cPlot* m_plot = object_manager->get_plot();
 		m_plot->update_gui();
 	}
@@ -2601,15 +2601,15 @@ void cDaqmx::UpdateChannelSig(bool isDisplayed)
 		wxString chan_physical_unit = meas_type_ctrl->GetValue();
 
 		//m_plot->add_chan_to_gui(chan_name_str.ToStdString(), chan_physical_name.ToStdString(), chan_physical_unit.ToStdString(), wxColor(COLORS[label.channel_index][0] * 255, COLORS[label.channel_index][1] * 255, COLORS[label.channel_index][2] * 255), label.channel_index);
-		std::cout << "cSignalTable->getInstance()\n";
+		std::cout << "cSignalTable::getInstance()\n";
 		if (!signal_table_->sig_add(label.channel_index, MEAS_TYPE::DAQ_INSTR, config.channel_name[label.channel_index], config.channel_physical_name[label.channel_index].ToStdString(), config.channel_physical_unit[label.channel_index].ToStdString(), wxColor(COLORS[label.channel_index][0] * 255, COLORS[label.channel_index][1] * 255, COLORS[label.channel_index][2] * 255)))
 		{
 			MessageBox(nullptr, L"Critical error at sig_add in cSignalTable, cannot add the signal.", L"[!] Critical failure.", S_OK);
 		}
 
 		// Update signals in GUI
-		std::cout << "cObjectmanager->getInstance()\n";
-		cObjectmanager* object_manager = object_manager->getInstance();
+		std::cout << "cObjectmanager::getInstance()\n";
+		cObjectmanager* object_manager = cObjectmanager::getInstance();
 		cPlot* m_plot = object_manager->get_plot();
 		m_plot->update_gui();
 	}
@@ -2686,8 +2686,8 @@ void cDaqmx::EnableChannelItems(bool isDisplayed)
 
 		/*
 		//Update cPlot gui with the chan name and color
-		std::cout << "cObjectmanager->getInstance()\n";
-		cObjectmanager* object_manager = object_manager->getInstance();
+		std::cout << "cObjectmanager::getInstance()\n";
+		cObjectmanager* object_manager = cObjectmanager::getInstance();
 		cPlot* m_plot = object_manager->get_plot();
 		*/
 
@@ -2699,16 +2699,16 @@ void cDaqmx::EnableChannelItems(bool isDisplayed)
 		wxString chan_physical_unit = meas_type_ctrl->GetValue();
 
 		//m_plot->add_chan_to_gui(chan_name_str.ToStdString(), chan_physical_name.ToStdString(), chan_physical_unit.ToStdString(), wxColor(COLORS[label.channel_index][0] * 255, COLORS[label.channel_index][1] * 255, COLORS[label.channel_index][2] * 255), label.channel_index);
-		std::cout << "cSignalTable->getInstance()\n";
-		cSignalTable* sigt = sigt->getInstance();
+		std::cout << "cSignalTable::getInstance()\n";
+		cSignalTable* sigt = cSignalTable::getInstance();
 		if (!sigt->sig_add(label.channel_index, MEAS_TYPE::DAQ_INSTR, chan_name_str.ToStdString(), chan_physical_name.ToStdString(), chan_physical_unit.ToStdString(), wxColor(COLORS[label.channel_index][0] * 255, COLORS[label.channel_index][1] * 255, COLORS[label.channel_index][2] * 255)))
 		{
 			MessageBox(nullptr, L"Critical error at sig_add in cSignalTable, cannot add the signal.", L"[!] Critical failure.", S_OK);
 		}
 
 		// Update signals in GUI
-		std::cout << "cObjectmanager->getInstance()\n";
-		cObjectmanager* object_manager = object_manager->getInstance();
+		std::cout << "cObjectmanager::getInstance()\n";
+		cObjectmanager* object_manager = cObjectmanager::getInstance();
 		cPlot* m_plot = object_manager->get_plot();
 		m_plot->update_gui();
 		*/

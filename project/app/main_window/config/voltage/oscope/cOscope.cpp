@@ -171,7 +171,7 @@ cOscope::~cOscope()
 {
 	std::cout << "[*] cOscope dtor...\n";
 
-	cMeasurementmanager* meas_manager = meas_manager->getInstance();
+	cMeasurementmanager* meas_manager = cMeasurementmanager::getInstance();
 	meas_manager->destroy_subsystem(MEAS_TYPE::VOLTAGE_CONTROLER_INSTR);
 	pimpl->save_table_values();
 }
@@ -180,7 +180,6 @@ void cOscope::Oscopeimpl::RefreshPort()
 {
 	std::wcout << L"[*] Refresh port called\n";
 
-	//cDeviceMonitor* devmon = devmon->getInstance();
 	std::vector<cDev> dev_list = devmon_->get_device_vec();
 	addr_ctrl->Clear();
 
@@ -276,8 +275,8 @@ void cOscope::Oscopeimpl::DestroySubsystem()
 {
 	// Destroy and release previous ressource
 
-	std::cout << "[*] cMeasurementmanager->getInstance()\n";
-	cMeasurementmanager* meas_manager = meas_manager->getInstance();
+	std::cout << "[*] cMeasurementmanager::getInstance()\n";
+	cMeasurementmanager* meas_manager = cMeasurementmanager::getInstance();
 	bool isDestroyed = meas_manager->destroy_subsystem(VOLTAGE_CONTROLER_INSTR);
 	// If item destroyed delete from memory
 	if (isDestroyed)
@@ -442,7 +441,7 @@ void cOscope::Oscopeimpl::OnOscopeAddrSelBtn(wxCommandEvent& evt)
 
 	// get singleton
 
-	cMeasurementmanager* meas_manager = meas_manager->getInstance();
+	cMeasurementmanager* meas_manager = cMeasurementmanager::getInstance();
 
 	// Read the new sub system name selected
 	wxString current_device = addr_ctrl->GetValue();
@@ -537,21 +536,21 @@ void cOscope::Oscopeimpl::EnableOscopeChannel(bool isDisplayed)
 		// Kill instance
 		DestroySubsystem();
 
-		std::cout << "cSignalTable->getInstance()\n";
+		std::cout << "cSignalTable::getInstance()\n";
 		if (!signal_table_->sig_remove(MEAS_TYPE::VOLTAGE_CONTROLER_INSTR, 0))
 		{
 			MessageBox(nullptr, L"Critical error at slot_register in cSignalTable, cannot register oscope signal.", L"[!] Critical failure.", S_OK);
 		}
 
 		// Update signals in GUI
-		std::cout << "cObjectmanager->getInstance()\n";
-		cObjectmanager* object_manager = object_manager->getInstance();
+		std::cout << "cObjectmanager::getInstance()\n";
+		cObjectmanager* object_manager = cObjectmanager::getInstance();
 		cPlot* m_plot = object_manager->get_plot();
 		m_plot->update_gui();
 	}
 	else
 	{
-		std::cout << "cSignalTable->getInstance()\n";
+		std::cout << "cSignalTable::getInstance()\n";
 
 		std::string instr_name = addr_ctrl->GetValue().ToStdString();
 		if (!signal_table_->sig_add(0, MEAS_TYPE::VOLTAGE_CONTROLER_INSTR, "DSOX1202G", instr_name, "Volt", wxColor(45, 30, 30)))
@@ -560,8 +559,8 @@ void cOscope::Oscopeimpl::EnableOscopeChannel(bool isDisplayed)
 		}
 
 		// Update signals in GUI
-		std::cout << "cObjectmanager->getInstance()\n";
-		cObjectmanager* object_manager = object_manager->getInstance();
+		std::cout << "cObjectmanager::getInstance()\n";
+		cObjectmanager* object_manager = cObjectmanager::getInstance();
 		cPlot* m_plot = object_manager->get_plot();
 		m_plot->update_gui();
 	}

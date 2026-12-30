@@ -23,7 +23,6 @@ cPressure::cPressure(wxWindow* inst, std::shared_ptr <cDeviceMonitor> devmon, cS
 	signal_table_ = signal_table;
 	devmon_ = devmon;
 
-	//cDeviceMonitor* devmon = devmon->getInstance();
 	std::vector<cDev> dev_list = devmon->get_device_vec();
 
 	////////////////////////////////////////////////////////////
@@ -150,7 +149,7 @@ cPressure::cPressure(wxWindow* inst, std::shared_ptr <cDeviceMonitor> devmon, cS
 cPressure::~cPressure()
 {
 	// Free memory on heap
-	cMeasurementmanager* meas_manager = meas_manager->getInstance();
+	cMeasurementmanager* meas_manager = cMeasurementmanager::getInstance();
 	meas_manager->destroy_subsystem(MEAS_TYPE::PRESSURE_CONTROLER_INSTR);
 }
 
@@ -158,7 +157,6 @@ void cPressure::RefreshPort()
 {
 	std::wcout << L"[*] Refresh port called\n";
 
-	//cDeviceMonitor* devmon = devmon->getInstance();
 	std::vector<cDev> dev_list = devmon_->get_device_vec();
 	addr_ctrl->Clear();
 
@@ -248,8 +246,8 @@ void cPressure::DestroySubsystem()
 {
 	// Destroy and release previous ressource
 
-	std::cout << "[*] cMeasurementmanager->getInstance()\n";
-	cMeasurementmanager* meas_manager = meas_manager->getInstance();
+	std::cout << "[*] cMeasurementmanager::getInstance()\n";
+	cMeasurementmanager* meas_manager = cMeasurementmanager::getInstance();
 	bool isDestroyed = meas_manager->destroy_subsystem(PRESSURE_CONTROLER_INSTR);
 	// If item destroyed delete from memory
 	if (isDestroyed)
@@ -300,8 +298,8 @@ void cPressure::OnPressureEnableBtn(wxCommandEvent& evt)
 	{
 		/*
 		//If cPlot legend active remove it
-		std::cout << "cObjectmanager->getInstance()\n";
-		cObjectmanager* object_manager = object_manager->getInstance();
+		std::cout << "cObjectmanager::getInstance()\n";
+		cObjectmanager* object_manager = cObjectmanager::getInstance();
 		cPlot* m_plot = object_manager->get_plot();
 		size_t element_nb = m_plot->get_chan_number_to_gui();
 		*/
@@ -360,7 +358,7 @@ void cPressure::OnPressureAddrSelBtn(wxCommandEvent& evt)
 
 	// get singleton
 
-	cMeasurementmanager* meas_manager = meas_manager->getInstance();
+	cMeasurementmanager* meas_manager = cMeasurementmanager::getInstance();
 
 	// Read the new sub system name selected
 	wxString current_device = this->addr_ctrl->GetValue();
@@ -453,8 +451,8 @@ void cPressure::EnablePressureChannel(bool isDisplayed)
 	{
 		/*
 		//If cPlot legend active remove it
-		std::cout << "cObjectmanager->getInstance()\n";
-		cObjectmanager* object_manager = object_manager->getInstance();
+		std::cout << "cObjectmanager::getInstance()\n";
+		cObjectmanager* object_manager = cObjectmanager::getInstance();
 		cPlot* m_plot = object_manager->get_plot();
 		m_plot->remove_chan_to_gui(m_plot->gui_get_last_active_channel_number()); // BUG // remove last
 		*/
@@ -469,8 +467,8 @@ void cPressure::EnablePressureChannel(bool isDisplayed)
 		}
 
 		// Update signals in GUI
-		std::cout << "cObjectmanager->getInstance()\n";
-		cObjectmanager* object_manager = object_manager->getInstance();
+		std::cout << "cObjectmanager::getInstance()\n";
+		cObjectmanager* object_manager = cObjectmanager::getInstance();
 		cPlot* m_plot = object_manager->get_plot();
 		m_plot->update_gui();
 	}
@@ -478,8 +476,8 @@ void cPressure::EnablePressureChannel(bool isDisplayed)
 	{
 		/*
 		//Update cPlot gui with the chan name and color
-		std::cout << "cObjectmanager->getInstance()\n";
-		cObjectmanager* object_manager = object_manager->getInstance();
+		std::cout << "cObjectmanager::getInstance()\n";
+		cObjectmanager* object_manager = cObjectmanager::getInstance();
 		cPlot* m_plot = object_manager->get_plot();
 		m_plot->add_chan_to_gui("Pace 6000 simulated", "Simulated", "Bar", wxColor(45, 30, 30), m_plot->gui_get_last_active_channel_number()); // add last
 		*/
@@ -491,8 +489,8 @@ void cPressure::EnablePressureChannel(bool isDisplayed)
 		}
 
 		// Update signals in GUI
-		std::cout << "cObjectmanager->getInstance()\n";
-		cObjectmanager* object_manager = object_manager->getInstance();
+		std::cout << "cObjectmanager::getInstance()\n";
+		cObjectmanager* object_manager = cObjectmanager::getInstance();
 		cPlot* m_plot = object_manager->get_plot();
 		m_plot->update_gui();
 	}

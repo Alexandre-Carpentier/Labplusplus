@@ -104,7 +104,7 @@ cVoltageRs::cVoltageRs(wxWindow* inst, std::shared_ptr <cDeviceMonitor> devmon, 
 cVoltageRs::~cVoltageRs()
 {
 	// Free memory on heap
-	cMeasurementmanager* meas_manager = meas_manager->getInstance();
+	cMeasurementmanager* meas_manager = cMeasurementmanager::getInstance();
 	meas_manager->destroy_subsystem(MEAS_TYPE::VOLTAGE_CONTROLER_INSTR);
 }
 
@@ -112,7 +112,6 @@ void cVoltageRs::RefreshPort()
 {
 	std::wcout << L"[*] Refresh port called\n";
 
-	//cDeviceMonitor* devmon = devmon->getInstance();
 	std::vector<cDev> dev_list = devmon_->get_device_vec();
 	addr_ctrl->Clear();
 
@@ -205,8 +204,8 @@ void cVoltageRs::DestroySubsystem()
 {
 	// Destroy and release previous ressource
 
-	std::cout << "[*] cMeasurementmanager->getInstance()\n";
-	cMeasurementmanager* meas_manager = meas_manager->getInstance();
+	std::cout << "[*] cMeasurementmanager::getInstance()\n";
+	cMeasurementmanager* meas_manager = cMeasurementmanager::getInstance();
 	bool isDestroyed = meas_manager->destroy_subsystem(VOLTAGE_CONTROLER_INSTR);
 	// If item destroyed delete from memory
 	if (isDestroyed)
@@ -257,8 +256,8 @@ void cVoltageRs::OnVoltageEnableBtn(wxCommandEvent& evt)
 	{
 		/*
 		//If cPlot legend active remove it
-		std::cout << "cObjectmanager->getInstance()\n";
-		cObjectmanager* object_manager = object_manager->getInstance();
+		std::cout << "cObjectmanager::getInstance()\n";
+		cObjectmanager* object_manager = cObjectmanager::getInstance();
 		cPlot* m_plot = object_manager->get_plot();
 		size_t element_nb = m_plot->get_chan_number_to_gui();
 		*/
@@ -314,7 +313,7 @@ void cVoltageRs::OnVoltageAddrSelBtn(wxCommandEvent& evt)
 
 	// get singleton
 
-	cMeasurementmanager* meas_manager = meas_manager->getInstance();
+	cMeasurementmanager* meas_manager = cMeasurementmanager::getInstance();
 
 	// Read the new sub system name selected
 	wxString current_device = this->addr_ctrl->GetValue();
@@ -407,8 +406,8 @@ void cVoltageRs::EnableVoltageChannel(bool isDisplayed)
 	{
 		/*
 		//If cPlot legend active remove it
-		std::cout << "cObjectmanager->getInstance()\n";
-		cObjectmanager* object_manager = object_manager->getInstance();
+		std::cout << "cObjectmanager::getInstance()\n";
+		cObjectmanager* object_manager = cObjectmanager::getInstance();
 		cPlot* m_plot = object_manager->get_plot();
 		m_plot->remove_chan_to_gui(m_plot->gui_get_last_active_channel_number()); // BUG // remove last
 		*/
@@ -417,7 +416,7 @@ void cVoltageRs::EnableVoltageChannel(bool isDisplayed)
 
 		DestroySubsystem();
 
-		std::cout << "cSignalTable->getInstance()\n";
+		std::cout << "cSignalTable::getInstance()\n";
 		if (!signal_table_->sig_remove(MEAS_TYPE::VOLTAGE_CONTROLER_INSTR, 1))
 		{
 			MessageBox(nullptr, L"Critical error at slot_register in cSignalTable, cannot register voltage signal.", L"[!] Critical failure.", S_OK);
@@ -428,8 +427,8 @@ void cVoltageRs::EnableVoltageChannel(bool isDisplayed)
 		}
 
 		// Update signals in GUI
-		std::cout << "cObjectmanager->getInstance()\n";
-		cObjectmanager* object_manager = object_manager->getInstance();
+		std::cout << "cObjectmanager::getInstance()\n";
+		cObjectmanager* object_manager = cObjectmanager::getInstance();
 		cPlot* m_plot = object_manager->get_plot();
 		m_plot->update_gui();
 	}
@@ -437,13 +436,13 @@ void cVoltageRs::EnableVoltageChannel(bool isDisplayed)
 	{
 		/*
 		//Update cPlot gui with the chan name and color
-		std::cout << "cObjectmanager->getInstance()\n";
-		cObjectmanager* object_manager = object_manager->getInstance();
+		std::cout << "cObjectmanager::getInstance()\n";
+		cObjectmanager* object_manager = cObjectmanager::getInstance();
 		cPlot* m_plot = object_manager->get_plot();
 		m_plot->add_chan_to_gui("Pace 6000 simulated", "Simulated", "Bar", wxColor(45, 30, 30), m_plot->gui_get_last_active_channel_number()); // add last
 		*/
 
-		std::cout << "cSignalTable->getInstance()\n";
+		std::cout << "cSignalTable::getInstance()\n";
 		std::string instr_name = addr_ctrl->GetValue().ToStdString();
 		if (!signal_table_->sig_add(0, MEAS_TYPE::VOLTAGE_CONTROLER_INSTR, "RS6005P_A", instr_name, "Amp", wxColor(25, 200, 130)))
 		{
@@ -455,8 +454,8 @@ void cVoltageRs::EnableVoltageChannel(bool isDisplayed)
 		}
 
 		// Update signals in GUI
-		std::cout << "cObjectmanager->getInstance()\n";
-		cObjectmanager* object_manager = object_manager->getInstance();
+		std::cout << "cObjectmanager::getInstance()\n";
+		cObjectmanager* object_manager = cObjectmanager::getInstance();
 		cPlot* m_plot = object_manager->get_plot();
 		m_plot->update_gui();
 	}
