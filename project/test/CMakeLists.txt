@@ -30,4 +30,8 @@ message("[*] Configuring ${PROJECT_NAME}...")
 # add an example executable
 add_executable(test_api main.cpp)
 
+enable_testing()
+add_executable(sample_row_test SampleRowTest.cpp)
+add_test(NAME sample_row COMMAND sample_row_test)
+
 message("[*] ${PROJECT_NAME} built.")
