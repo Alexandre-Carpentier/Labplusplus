@@ -454,6 +454,7 @@ void cFooter::startButtonClicked(wxCommandEvent& evt)
 
 void cFooter::OnUiTimer(wxTimerEvent&)
 {
+	wxASSERT(wxIsMainThread());
 	if (!meas_controler)
 		return;
 
@@ -483,6 +484,7 @@ void cFooter::OnUiTimer(wxTimerEvent&)
 
 void cFooter::StopAcquisition()
 {
+	wxASSERT(wxIsMainThread());
 	uiTimer.Stop();
 	if (!meas_controler)
 		return;

@@ -34,6 +34,7 @@ private:
 	err_struct err;
 
 	std::jthread acquireloop;
+	void acquire(std::stop_token token);
 public:
 
 	cPacecom();
@@ -45,7 +46,6 @@ public:
 
 	int launch_device() override;
 
-	void acquire();
 	DATAS read() override;
 	void set(double* value, size_t length) override;
 

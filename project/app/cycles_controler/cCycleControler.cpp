@@ -123,6 +123,7 @@ cCycleControler::cCycleControler(cTable* m_table, wxWindow* inst)
 
 void cCycleControler::start()
 {
+	wxASSERT(wxIsMainThread());
 	std::cout << "[*] cCycleControler start called\n";
 
 		// build a new cycle based on cTable
@@ -152,6 +153,7 @@ void cCycleControler::start()
 
 void cCycleControler::stop()
 {
+	wxASSERT(wxIsMainThread());
 	assert(m_cycle != nullptr);
 	assert(m_table_ != nullptr);
 	std::cout << "[*] cCycleControler stop called\n";

@@ -78,16 +78,15 @@ int c6510usb::launch_device()
     }
 
     // acquizition loop
-    acquireloop = std::jthread(&c6510usb::acquire, this);
+    acquireloop = std::jthread([this](std::stop_token token) { acquire(token); });
 
     return 0;
 }
 
-void c6510usb::acquire()
+void c6510usb::acquire(std::stop_token token)
 {
     double setpoint_saved = 0.0;
-    auto st = acquireloop.get_stop_token();
-    while (!st.stop_requested())
+    while (!token.stop_requested())
     {
         assert(setpoint >= 0.0);
         assert(setpoint <= 70.0);
@@ -147,8 +146,11 @@ void c6510usb::set_device_name(std::string name)
 }
 
 void c6510usb::stop_device() {
-    std::cout << "c6510usb->stoping...\n"; acquireloop.request_stop();
-    Sleep(500);
+    if (!acquireloop.joinable())
+        return;
+
+    acquireloop.request_stop();
+    acquireloop.join();
     device->write(L"LOC\r\n"); // Set to value
     device->close();
 }

@@ -67,16 +67,15 @@ int cSupplyrsusb::launch_device()
     device->write(L":OUT1\n"); // output enable
 
     // acquizition loop
-    acquireloop = std::jthread(&cSupplyrsusb::acquire, this);
+    acquireloop = std::jthread([this](std::stop_token token) { acquire(token); });
 
     return 0;
 }
 
-void cSupplyrsusb::acquire()
+void cSupplyrsusb::acquire(std::stop_token token)
 {
     double setpoint_saved = 0.0;
-    auto st = acquireloop.get_stop_token();
-    while (!st.stop_requested())
+    while (!token.stop_requested())
     {
         assert(setpoint >= 0.0);
         assert(setpoint <= 70.0);
@@ -142,7 +141,11 @@ void cSupplyrsusb::set_device_name(std::string name)
 }
 
 void cSupplyrsusb::stop_device() {
-    std::cout << "cSupplyrsusb->stoping...\n"; acquireloop.request_stop();
+    if (!acquireloop.joinable())
+        return;
+
+    acquireloop.request_stop();
+    acquireloop.join();
 
     device->write(L"VSET1:0\n");
     Sleep(500);

@@ -395,6 +395,7 @@ void cPlot::QueueFrames(frame timestamps, frame_vec frames)
 
 void cPlot::FlushSamples()
 {
+	wxASSERT(wxIsMainThread());
 	std::vector<Samples> batches;
 	{
 		std::lock_guard lock(sampleMutex);

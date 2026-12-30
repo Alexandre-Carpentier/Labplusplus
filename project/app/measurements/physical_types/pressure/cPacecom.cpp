@@ -115,16 +115,15 @@ int cPacecom::launch_device()
     */
 
     // acquizition loop
-    acquireloop = std::jthread(&cPacecom::acquire, this);
+    acquireloop = std::jthread([this](std::stop_token token) { acquire(token); });
 
     return 0;
 }
 
-void cPacecom::acquire()
+void cPacecom::acquire(std::stop_token token)
 {
     double setpoint_saved = 0.0;
-    auto st = acquireloop.get_stop_token();
-    while (!st.stop_requested())
+    while (!token.stop_requested())
     {
         assert(setpoint > -1.0 );
         assert(setpoint < 20.0 );
@@ -259,7 +258,11 @@ void cPacecom::set_device_name(std::string name)
 }
 
 void cPacecom::stop_device() {
-    std::cout << "cPacesim->stoping...\n"; acquireloop.request_stop();
+    if (!acquireloop.joinable())
+        return;
+
+    acquireloop.request_stop();
+    acquireloop.join();
 
     device->write(L"SOUR:PRES 0\r\n"); // Set to value
     Sleep(3000);

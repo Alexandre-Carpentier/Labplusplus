@@ -74,16 +74,15 @@ int cSupplyusb::launch_device()
     device->write(L":OUTP ON\n"); // output enable
 
     // acquizition loop
-    acquireloop = std::jthread(&cSupplyusb::acquire, this);
+    acquireloop = std::jthread([this](std::stop_token token) { acquire(token); });
 
     return 0;
 }
 
-void cSupplyusb::acquire()
+void cSupplyusb::acquire(std::stop_token token)
 {
     double setpoint_saved = 0.0;
-    auto st = acquireloop.get_stop_token();
-    while (!st.stop_requested())
+    while (!token.stop_requested())
     {
         assert(setpoint >= 0.0);
         assert(setpoint <= 70.0);
@@ -165,7 +164,11 @@ void cSupplyusb::set_device_name(std::string name)
 }
 
 void cSupplyusb::stop_device() {
-    std::cout << "cSupplyusb->stoping...\n"; acquireloop.request_stop();
+    if (!acquireloop.joinable())
+        return;
+
+    acquireloop.request_stop();
+    acquireloop.join();
 
     device->write(L":VOLT 0\n"); 
     Sleep(500);
