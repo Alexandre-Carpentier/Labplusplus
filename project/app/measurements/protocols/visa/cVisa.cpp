@@ -160,48 +160,32 @@ err_struct cVisa::write(std::wstring scpi)
 
 err_struct cVisa::read(std::wstring& scpi)
 {
-#define BUFFER_SIZE 512
-	unsigned char msg[BUFFER_SIZE]= "";
-	ViUInt32 iRead = 0;
-
-	ZeroMemory(msg, sizeof(msg));
-	ViStatus res = mviRead(device_, msg, BUFFER_SIZE, &iRead);
+	unsigned char msg[512]{};
+	ViUInt32 bytesRead = 0;
+	const ViStatus res = mviRead(device_, msg, sizeof(msg), &bytesRead);
 	last_error.err_code = res;
-
-	assert(iRead < BUFFER_SIZE);
-	assert(iRead >= 0 );
-
-	msg[iRead] = '\0'; // Sanitize
-
-	// // // // // // // // // // // // // // // // // // // // // // // // // // // // // // // // // // // // // // // // 
-	// RECV
-	// 
-	// CONVERT BYTES TO CHAR: Assuming char* (C string style) == unsigned char* (bytes) do a cast
-	// 
-	// 
 	scpi.clear();
-	if (strnlen(reinterpret_cast<const char*>(msg), BUFFER_SIZE) > 0)
-	{	
-		// Cast
-		std::string msg_str = reinterpret_cast<const char*>(msg);
-		assert(msg_str.size() > 0);
-	
-		// remove forbiden character or corrupted bytes
-		size_t old_length = msg_str.size();
-		msg_str.erase(remove_if(msg_str.begin(), msg_str.end(), [](char c) {return !(c >= 0 && c < 128); }), msg_str.end());
-		size_t new_length = msg_str.size();
-		if (new_length < old_length)
-		{
-			std::cout << "[!] Corrupted data received at cVisa::read()\n";
-		}
-		assert(msg_str.size() > 0);
 
-		// convert to Wide
-		scpi = ConvertUtf8ToWide(msg_str);
-		assert(scpi.size() > 0);
+	if (bytesRead > sizeof(msg))
+	{
+		last_error.err_code = VI_ERROR_IO;
+		last_error.err_msg = L"[!] VISA returned an invalid byte count.";
+		return last_error;
 	}
-	// // // // // // // // // // // // // // // // // // // // // // // // // // // // // // // // // // // // // // // 
-	
+
+	// SCPI text may fill the entire buffer without a trailing null.
+	bool corrupted = false;
+	for (ViUInt32 i = 0; i < bytesRead && msg[i] != 0; ++i)
+	{
+		if (msg[i] < 128)
+			scpi.push_back(static_cast<wchar_t>(msg[i]));
+		else
+			corrupted = true;
+	}
+
+	if (corrupted)
+		std::cout << "[!] Corrupted data received at cVisa::read().\n";
+
 	// TODO: check this part
 	/*
 	if (res != VI_SUCCESS)
