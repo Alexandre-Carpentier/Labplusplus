@@ -128,28 +128,27 @@ err_struct cCom::write(std::wstring scpi)
 
 err_struct cCom::read(std::wstring& scpi)
 {
-	size_t buff_size = 256;
-	std::vector<wchar_t> buffer;
-	buffer.resize(buff_size);
+	unsigned char buffer[256];
 	scpi.clear();
-	DWORD dwBytes = 0x0;
 
-	do
+	while (true)
 	{
-		if (!ReadFile(hCom, &buffer[0] + dwBytes, static_cast<DWORD>(buff_size), &dwBytes, NULL))
+		DWORD bytesRead = 0;
+		if (!ReadFile(hCom, buffer, sizeof(buffer), &bytesRead, nullptr))
 		{
-			last_error.err_msg = std::wstring(L"Undeterminate error at ReadFile().\n");
+			scpi.clear();
+			last_error.err_msg = L"[!] Serial ReadFile() failed.\n";
 			last_error.err_code = -1;
 			std::wcout << last_error.err_msg;
 			return last_error;
 		}
 
-		// Add 256 bytes memory if buffer is full
-		if (dwBytes == buff_size)
-			buffer.resize(buff_size);
+		if (bytesRead == 0)
+			break;
 
-	} while (dwBytes > 0);
-
+		// SCPI text is ASCII. Widen only the bytes returned by this read.
+		scpi.append(buffer, buffer + bytesRead);
+	}
 
 	last_error.err_msg = std::wstring(L"OK");
 	last_error.err_code = 0;
