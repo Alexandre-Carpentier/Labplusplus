@@ -50,12 +50,7 @@ int cCycleControler::get_total_loop()
 bool cCycleControler::get_current_step_param(STEPSTRUCT& currentStep)
 {
 	std::lock_guard lock(cycle_mutex);
-	const int step = m_cycle->get_current_step();
-	const auto step_struct_vec = m_cycle->get_step_table();
-	if (finished || step < 0 || static_cast<size_t>(step) >= step_struct_vec.size())
-		return false;
-	currentStep = step_struct_vec[step];
-	return true;
+	return !finished && m_cycle->TryGetCurrentStep(currentStep);
 }
 
 void cCycleControler::poll(std::stop_token token)
@@ -63,8 +58,7 @@ void cCycleControler::poll(std::stop_token token)
 	while (!token.stop_requested() && wait_for_step_duration(token))
 	{
 		std::lock_guard lock(cycle_mutex);
-		m_cycle->next();
-		if (is_cycle_completed() && !handle_cycle_completion())
+		if (m_cycle->next() == cCycle::StepResult::Completed && !handle_cycle_completion())
 		{
 			finished = true;
 			break;
@@ -84,21 +78,6 @@ bool cCycleControler::wait_for_step_duration(std::stop_token token)
 			break;
 	}
 	return !token.stop_requested();
-}
-
-bool cCycleControler::is_cycle_completed() const
-{
-	int total = m_cycle->get_total_step_number();
-	int current = m_cycle->get_current_step();
-
-	// continue
-	if (current <= total)
-	{
-		return false;
-	}
-	
-	// cycle completed
-	return true;
 }
 
 bool cCycleControler::handle_cycle_completion()

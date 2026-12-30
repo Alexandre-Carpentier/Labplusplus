@@ -37,7 +37,6 @@ private:
 	
 	// Helper functions for poll()
 	bool wait_for_step_duration(std::stop_token token);
-	bool is_cycle_completed() const;
 	bool handle_cycle_completion();
 	std::atomic<bool> finished{false};
 

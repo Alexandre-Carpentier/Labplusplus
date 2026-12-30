@@ -145,50 +145,43 @@
 		cycle->current_step--;
 	}
 
-	bool cCycle::next()
+	bool cCycle::TryGetCurrentStep(STEPSTRUCT& currentStep)
 	{
-		assert(cycle != nullptr);
-		assert(cycle->current_step <= cycle->total_step);
-		
-		const std::lock_guard<std::mutex> lock(step_mutex);
-		
-		// Get current step information
-		int current_step_index = cycle->current_step;
+		std::lock_guard lock(step_mutex);
+		const int index = cycle->current_step;
+		if (index < 0 || static_cast<size_t>(index) >= cycle->step_table.size())
+			return false;
 
-		int total_steps = cycle->total_step;
-		
-		// Check if current step has a jump configured
-		if (current_step_index < static_cast<int>(cycle->step_table.size()))
+		currentStep = cycle->step_table[index];
+		return true;
+	}
+
+	cCycle::StepResult cCycle::next()
+	{
+		std::lock_guard lock(step_mutex);
+		const int index = cycle->current_step;
+		const auto size = cycle->step_table.size();
+		if (index < 0 || static_cast<size_t>(index) >= size)
+			return StepResult::Completed;
+
+		auto& step = cycle->step_table[index];
+		if (step.jumpcount > 0)
 		{
-			STEPSTRUCT& current_step_struct = cycle->step_table[current_step_index];
-			
-			if (current_step_struct.jumpcount > 0)
+			--step.jumpcount;
+			// Jump targets in the grid are one-based.
+			if (step.jumpto > 0 && static_cast<size_t>(step.jumpto) <= size)
 			{
-				// Decrement jump count
-				current_step_struct.jumpcount--;
-				
-				// Jump to specified step
-				int jump_target = current_step_struct.jumpto - 1; // Start at 0
-				
-				// Validate jump target
-				if (jump_target >= 0 && jump_target < cycle->total_step)
-				{
-
-					cycle->current_step = jump_target;
-					std::cout << "[*] cCycle::next() - Jumping to step " << jump_target 
-					          << " (jumpcount remaining: " << current_step_struct.jumpcount << ")\n";
-					return true; // Saut effectué
-				}
-
-
-				std::cout << "[!] cCycle::next() - Invalid jump target " << jump_target
-					<< ", proceeding to next step\n";
+				cycle->current_step = step.jumpto - 1;
+				return StepResult::Jumped;
 			}
+			std::cout << "[!] Invalid jump target. Continuing sequentially.\n";
 		}
-		
-		// No jump or jump exhausted, proceed to next step normally
-		cycle->current_step++;
-		return false; // Pas de saut
+
+		if (static_cast<size_t>(index) + 1 >= size)
+			return StepResult::Completed;
+
+		++cycle->current_step;
+		return StepResult::Advanced;
 	}
 
 	int cCycle::get_jumpto() { return cycle->step_table.at(cycle->current_step).jumpto; }
@@ -197,14 +190,12 @@
 	int cCycle::get_jumpcount(const int index) { return cycle->step_table.at(index).jumpcount; }
 
 	double cCycle::get_duration() {
-		if (cycle->current_step > cycle->total_step)
-		{
-			std::cout << "[!] cCycle::get_duration() - Current step (" << cycle->current_step << ") exceeds total steps (" << cycle->total_step << "), returning 0\n";
-			return 0;		
-		}
+		std::lock_guard lock(step_mutex);
+		const int index = cycle->current_step;
+		if (index < 0 || static_cast<size_t>(index) >= cycle->step_table.size())
+			return 0;
 
-		const std::lock_guard<std::mutex> lock(step_mutex);
-		auto duration = cycle->step_table.at(cycle->current_step).duration;
+		const auto duration = cycle->step_table[index].duration;
 		if(duration <0)
 		{
 			std::cout << "[!] cCycle::get_duration() - Invalid duration (" << duration << ") at step " << cycle->current_step << ", returning 0\n";

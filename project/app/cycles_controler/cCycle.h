@@ -6,6 +6,9 @@
 // Licence:     LGPL-2.1-or-later
 /////////////////////////////////////////////////////////////////////////////
 #pragma once
+#include <atomic>
+#include <memory>
+#include <string>
 #include <vector>
 #include <iostream>
 #include <cassert>
@@ -67,7 +70,14 @@ public:
 
 public:
 	void previous();
-	bool next(); // Retourne true si un saut a été effectué
+	enum class StepResult { Advanced, Jumped, Completed };
+
+	/// Advance without moving the index beyond the last step.
+	StepResult next();
+
+	/// Copy one step under the table lock. Leave the output unchanged on failure.
+	bool TryGetCurrentStep(STEPSTRUCT& currentStep);
+
 
 	int get_jumpto();
 	int get_jumpto(const int index);
