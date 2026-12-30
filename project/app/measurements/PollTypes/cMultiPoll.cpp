@@ -15,31 +15,8 @@ cMultiPoll::cMultiPoll(cObjectmanager* obj_manager, cMeasurementmanager* meas_ma
 
 void cMultiPoll::runonce()
 {
-	std::print("[*] cSimPoll runonce\n");
-
-	// Get external references
-
-	m_statusbar = m_obj_manager->get_status_bar();
 	m_plot = m_obj_manager->get_plot();
-	m_footer = m_obj_manager->get_footer();
-	assert(m_statusbar != nullptr);
-	assert(m_plot != nullptr);
-	assert(m_footer != nullptr);
-
-	// Check everything is ok
-
-	assert(m_cycle_controler->get_total_loop() > 0);
-	assert(m_cycle_controler->get_total_step() > 0);
-	assert(m_cycle_controler->get_total_step() < 300);
-	assert(m_cycle_controler->get_current_loop() > 0);
-	if (m_plot->get_graph_state() == false)
-	{
-		std::print("[!] cMeasurementcontroler->get_graph_state() state = stop\n");
-		return;
-	}
-
-	// chrono start
-	
+	assert(m_plot);
 	tick.start_tick();
 
 	// Set instrument initial value
@@ -83,10 +60,6 @@ void cMultiPoll::write_instruments()
 		if (length > 0)
 		{
 			size_t read;
-
-				// protect
-
-			std::lock_guard<std::mutex> lock(m_cycle_controler->cycle_mutex);
 
 			double value[MAX_CHAN];
 			STEPSTRUCT step{};
@@ -186,7 +159,7 @@ void cMultiPoll::read_instruments()
 
 		// Send all points to plot module
 
-	m_plot->graph_addpoints( timestamps, datas_pack);
+	m_plot->QueueFrames(std::move(timestamps), std::move(datas_pack));
 
 	return;
 }

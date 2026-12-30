@@ -8,6 +8,7 @@
 #pragma once
 #include <wx/wx.h>
 #include <thread>
+#include <atomic>
 #include <mutex>
 #include <iostream>
 
@@ -18,10 +19,9 @@ class cTable;
 class cCycleControler /* : public wxWindow*/
 {
 public:
-	// Create a lock shared by cCycleControler and cMeasurementControler
-	std::mutex cycle_mutex;
-
 	cCycleControler(cTable* m_table, wxWindow* inst);
+	/// True after the last loop finishes naturally.
+	bool IsFinished() const { return finished.load(); }
 	void start();
 	void stop();
 	int get_current_step();
@@ -32,29 +32,25 @@ public:
 	~cCycleControler();
 
 private:
-	void poll();
+	std::mutex cycle_mutex;
+	void poll(std::stop_token token);
 	
 	// Helper functions for poll()
-	bool wait_for_step_duration(const std::stop_source& stop_source);
+	bool wait_for_step_duration(std::stop_token token);
 	bool is_cycle_completed() const;
-	bool handle_cycle_completion(const std::stop_source& stop_source);
-	void update_status_bar_completion();
-	void send_stop_event();
-	void cleanup_and_exit();
+	bool handle_cycle_completion();
+	std::atomic<bool> finished{false};
 
 	std::shared_ptr<cCycle> m_cycle = std::make_shared<cCycle>();
 
 	cTable* m_table_ = nullptr;
 	wxWindow* inst_ = nullptr;
 
-	std::jthread thread;
 
 	inline long long PerformanceFrequency();
 	inline long long PerformanceCounter();
 
-	long long start_tick = PerformanceCounter();
-	long long end_tick = PerformanceCounter();
-	double delta_tick;
 	long long freq = PerformanceFrequency();
+	std::jthread thread;
 };
 

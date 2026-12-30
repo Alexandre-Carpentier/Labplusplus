@@ -53,9 +53,14 @@ class wxScaleButton;
 
 */
 
-class cFooter
+class cFooter : public wxEvtHandler
 {
 private:
+	wxTimer uiTimer{this};
+	int displayedStep = -1;
+	int displayedLoop = -1;
+	void OnUiTimer(wxTimerEvent& event);
+	void FinishAcquisition(bool interactive);
 	
 public:
 	std::shared_ptr<cCycleControler> cycle_controler;
@@ -82,6 +87,8 @@ public:
 
 	cFooter(wxWindow* inst, cPlot* m_plot, cTable* m_table, cConfig* m_config, std::shared_ptr <cDeviceMonitor> devmon);
 
+	/// Join workers and flush pending samples before UI teardown.
+	void StopAcquisition();
 	wxBoxSizer* GetSizer();
 
 	void startButtonClicked(wxCommandEvent& evt);

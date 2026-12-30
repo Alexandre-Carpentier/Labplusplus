@@ -433,13 +433,11 @@ void cTable::disable_device_col(std::string name)
 
 void cTable::set_line_highlight(const int line)
 {
-	for (int i = 0; i < COL_NB + output_number; i++)
-	{
-		grid->SetCellBackgroundColour(line - 1, i, *wxWHITE);
+	if (line < 0 || line >= grid->GetNumberRows())
+		return;
+	for (int i = 0; i < grid->GetNumberCols(); ++i)
 		grid->SetCellBackgroundColour(line, i, *wxLIGHT_GREY);
-		grid->SetCellBackgroundColour(line + 1, i, *wxWHITE);
-		grid->Refresh();
-	}
+	grid->Refresh();
 }
 
 void cTable::set_lines_white()

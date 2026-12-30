@@ -14,30 +14,8 @@ cSimPoll::cSimPoll(cObjectmanager* obj_manager, cMeasurementmanager* meas_manage
 
 void cSimPoll::runonce() 
 {
-	std::print("[*] cSimPoll runonce\n");
-
-		// Get external references
-	
-	m_statusbar = m_obj_manager->get_status_bar();
 	m_plot = m_obj_manager->get_plot();
-	m_footer = m_obj_manager->get_footer();
-	assert(m_statusbar != nullptr);
-	assert(m_plot != nullptr);
-	assert(m_footer != nullptr);
-
-		// Check everything is ok
-
-	assert(m_cycle_controler->get_total_loop() > 0);
-	assert(m_cycle_controler->get_total_step() > 0);
-	assert(m_cycle_controler->get_total_step() < 300);
-	assert(m_cycle_controler->get_current_loop() > 0);
-	if (m_plot->get_graph_state() == false)
-	{
-		std::print("[!] cMeasurementcontroler->get_graph_state() state = stop\n");
-		return;
-	}
-
-	// chrono start
+	assert(m_plot);
 	tick.start_tick();
 }
 
@@ -82,6 +60,6 @@ void cSimPoll::read_instruments()
 	frame timestamps = create_time_stamp(timestamp, 0.01);
 	// Send all points to plot module
 
-	m_plot->graph_addpoints(timestamps, data);
+	m_plot->QueueFrames(std::move(timestamps), std::move(data));
 	return;
 }

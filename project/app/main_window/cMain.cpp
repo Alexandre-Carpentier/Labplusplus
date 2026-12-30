@@ -414,8 +414,8 @@ cMain::cMain() : wxFrame(nullptr, wxID_ANY, "Labplusplus - Alexandre CARPENTIER 
 
 void cMain::OnCloseWindow(wxCloseEvent& event)
 {
-	//cMeasurementControler* controler = controler->getInstance();
-	//controler->stop();
+	if (auto* footer = cObjectmanager::getInstance()->get_footer())
+		footer->StopAcquisition();
 	Destroy();
 }
 

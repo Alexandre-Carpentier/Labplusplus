@@ -16,28 +16,11 @@ void cObjectmanager::kill()
 {
     std::cout << "[*] cObjectmanager::kill()\n";
 
-    // [!] Status bar is owned by the main frame (wxFrame::CreateStatusBar).
-    // [!] Do not delete it here; simply clear our pointer reference.
-    if (statusBar_)
-    {
-        std::cout << "  - clearing statusBar_ reference\n";
-        statusBar_ = nullptr;
-    }
-
-    // [*] Stop threads BEFORE deleting objects that own them
     if (m_footer_)
-    {
-        if (m_footer_->cycle_controler)
-        {
-            m_footer_->cycle_controler->stop();
-        }
-        if (m_footer_->meas_controler)
-        {
-            m_footer_->meas_controler->stop();
-        }
-        // [*] Give threads time to gracefully exit
-        Sleep(500);
-    }
+        m_footer_->StopAcquisition();
+
+    // The frame owns the status bar.
+    statusBar_ = nullptr;
 
     // [*] Delete owned objects AFTER stopping threads
     if (m_footer_)

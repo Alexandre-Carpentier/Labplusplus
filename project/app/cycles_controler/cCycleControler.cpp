@@ -49,79 +49,41 @@ int cCycleControler::get_total_loop()
 
 bool cCycleControler::get_current_step_param(STEPSTRUCT& currentStep)
 {
-	std::atomic <int> step = m_cycle->get_current_step();
-	std::vector<STEPSTRUCT> step_struct_vec = m_cycle->get_step_table();
-	//assert(step_struct_vec.size() > 0);
-	if (step_struct_vec.size() == 0)
-	{
-		std::cout << "[!] Error in cCycleControler: std::vector<STEPSTRUCT> step_struct_vec = m_cycle->get_step_table() return 0\n"; 
+	std::lock_guard lock(cycle_mutex);
+	const int step = m_cycle->get_current_step();
+	const auto step_struct_vec = m_cycle->get_step_table();
+	if (finished || step < 0 || static_cast<size_t>(step) >= step_struct_vec.size())
 		return false;
-	}
 	currentStep = step_struct_vec[step];
 	return true;
 }
 
-void cCycleControler::poll()
+void cCycleControler::poll(std::stop_token token)
 {
-	auto stop_source = thread.get_stop_source();
-	
-	std::cout << "[*] Cycle controler daemon started\n";
-	
-	end_tick = PerformanceCounter();
-
-	while (!stop_source.stop_requested())
+	while (!token.stop_requested() && wait_for_step_duration(token))
 	{
-		// Highlight current step
-		auto stepPos = m_cycle->get_current_step();
-		m_table_->set_line_highlight(stepPos);
-		
-		// Wait for step duration
-		if (!wait_for_step_duration(stop_source))
+		std::lock_guard lock(cycle_mutex);
+		m_cycle->next();
+		if (is_cycle_completed() && !handle_cycle_completion())
 		{
-			break; // Stop requested during wait
-		}
-
-		// Execute cycle step logic
-		{
-			std::lock_guard<std::mutex> lock(cycle_mutex);
-			
-			bool jumped = m_cycle->next();
-			
-			// Update highlight immediately if a jump occurred
-			if (jumped)
-			{
-				m_table_->set_line_highlight(m_cycle->get_current_step());
-			}
-		}
-
-		// Check if all steps completed
-		if (is_cycle_completed())
-		{
-			if (!handle_cycle_completion(stop_source))
-			{
-				break; // Cycle finished, exit loop
-			}
+			finished = true;
+			break;
 		}
 	}
-
-	cleanup_and_exit();
 }
 
-bool cCycleControler::wait_for_step_duration(const std::stop_source& stop_source)
+bool cCycleControler::wait_for_step_duration(std::stop_token token)
 {
-	start_tick = PerformanceCounter();
+	const auto startTick = PerformanceCounter();
 	
-	std::lock_guard<std::mutex> lock(cycle_mutex);
-	
-	delta_tick = static_cast<double>((end_tick - start_tick) / freq);
-	
-	while (delta_tick < (m_cycle->get_duration() * 10) && !stop_source.stop_requested())
+	const double duration = m_cycle->get_duration();
+	while (!token.stop_requested())
 	{
-		end_tick = PerformanceCounter();
-		delta_tick = static_cast<double>((end_tick - start_tick) / (freq / 10));
+		const double elapsed = static_cast<double>(PerformanceCounter() - startTick) / freq;
+		if (elapsed >= duration)
+			break;
 	}
-	
-	return !stop_source.stop_requested();
+	return !token.stop_requested();
 }
 
 bool cCycleControler::is_cycle_completed() const
@@ -139,54 +101,16 @@ bool cCycleControler::is_cycle_completed() const
 	return true;
 }
 
-bool cCycleControler::handle_cycle_completion(const std::stop_source& stop_source)
+bool cCycleControler::handle_cycle_completion()
 {
-	std::cout << "[*] Cycle controler step end\n";
+	const int remaining = m_cycle->get_current_loop();
+	if (remaining <= 0)
+		return false;
 
-	// Reset to first step for next loop
 	m_cycle->set_current_step(0);
-
-	m_table_->set_lines_white();
-	
-	std::atomic<int> loop_count = m_cycle->get_current_loop();
-
-	if (loop_count > 0)
-	{
-		// Start next loop
-		std::cout << "[*] Cycle controler next cycle loaded\n";
-		loop_count--;
-		m_cycle->set_current_loop(loop_count);
-		m_table_->set_loop_count(loop_count);
-		
-		// Réinitialiser les compteurs de saut pour le nouveau tour
-		m_cycle->reset_jump_counters();
-		
-		return true; // Continue polling
-	}
-	
-	// All loops completed
-	update_status_bar_completion();
-	send_stop_event();
-	return false; // Stop polling
-}
-
-void cCycleControler::update_status_bar_completion()
-{
-	cObjectmanager* object_manager = cObjectmanager::getInstance();
-	wxStatusBar* statusbar = object_manager->get_status_bar();
-	wxString statusstr = wxString::Format("100 %% performed...");
-	statusbar->SetLabelText(statusstr);
-}
-
-void cCycleControler::send_stop_event()
-{
-	wxCommandEvent evt(wxEVT_COMMAND_BUTTON_CLICKED, IDC_STARTBTN);
-	wxPostEvent(inst_, evt);
-}
-
-void cCycleControler::cleanup_and_exit()
-{
-	std::cout << "[*] Cycle controler exitting daemon\n";
+	m_cycle->set_current_loop(remaining - 1);
+	m_cycle->reset_jump_counters();
+	return true;
 }
 
 cCycleControler::cCycleControler(cTable* m_table, wxWindow* inst)
@@ -222,9 +146,8 @@ void cCycleControler::start()
 
 		// start the polling thread
 
-	//assert(!thread.joinable()); // Thread must be stopped 
-	thread = std::jthread(&cCycleControler::poll, this);
-	std::cout << "[*] cCycleControler start success\n";
+	finished = false;
+	thread = std::jthread([this](std::stop_token token) { poll(token); });
 }
 
 void cCycleControler::stop()
@@ -232,9 +155,11 @@ void cCycleControler::stop()
 	assert(m_cycle != nullptr);
 	assert(m_table_ != nullptr);
 	std::cout << "[*] cCycleControler stop called\n";
-	m_table_->stop_statistic();
 	thread.request_stop();
-	//thread.join();
+	if (thread.joinable())
+		thread.join();
+	m_table_->stop_statistic();
+	m_table_->set_lines_white();
 	m_cycle->clear_cycles();
 	std::cout << "[*] cCycleControler stopped\n";
 }

@@ -373,23 +373,44 @@ void cPlot::start_graph(LOGTYPE ReccordingType, int SignalNumber, std::string op
 
 void cPlot::stop_graph()
 {
+	FlushSamples();
+	if (plot->GetGraphState())
+		plot->StopGraph();
 	logger.close();
 	tick.reset_tick();
+}
 
-	if (TRUE == plot->GetGraphState())
+void cPlot::QueuePoint(std::vector<double> values)
+{
+	const double timestamp = tick.get_tick();
+	std::lock_guard lock(sampleMutex);
+	pendingSamples.push_back({timestamp, nullptr, std::move(values), {}});
+}
+
+void cPlot::QueueFrames(frame timestamps, frame_vec frames)
+{
+	std::lock_guard lock(sampleMutex);
+	pendingSamples.push_back({0, std::make_unique<frame>(timestamps), {}, std::move(frames)});
+}
+
+void cPlot::FlushSamples()
+{
+	std::vector<Samples> batches;
 	{
-		std::shared_ptr<cMeasurementControler> meas_controler = meas_manager->get_measurement_controler();
-		meas_controler->stop();
-		plot->StopGraph();
+		std::lock_guard lock(sampleMutex);
+		batches.swap(pendingSamples);
+	}
+	for (auto& batch : batches)
+	{
+		if (batch.timestamps)
+			graph_addpoints(*batch.timestamps, std::move(batch.frames));
+		else
+			WritePoint(batch.timestamp, static_cast<int>(batch.values.size()), batch.values.data());
 	}
 }
 
-void cPlot::graph_addpoint(const int signb, double val[])
+void cPlot::WritePoint(double timestamp, int signb, double* val)
 {
-	// Get elapsed time at the first point
-	double timestamp = tick.get_tick();
-	//std::print("[*] graph_addpoint timestamp: {}\n", timestamp);
-
 	// Log the data
 	std::string elapsed = std::to_string(timestamp);
 	logger.add_value(elapsed);
@@ -440,7 +461,7 @@ void cPlot::graph_addpoints(frame timestamps, frame_vec frames)
 		index++;
 	}
 	
-	plot->AddPoints(timestamps, frames);
+	plot->AddPoints(timestamps, std::move(frames));
 }
 
 double cPlot::get_signal_min_value(size_t id, int SignalNumber)

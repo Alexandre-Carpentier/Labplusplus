@@ -13,6 +13,7 @@
 #include <wx/bannerwindow.h>
 
 #include <list>
+#include <mutex>
 #include <vector>
 #include <Windows.h>
 #include <process.h>
@@ -37,6 +38,16 @@ private:
 	// Use to log data on disk
 	cLog logger;
 	cTick tick;
+	struct Samples
+	{
+		double timestamp;
+		std::unique_ptr<frame> timestamps;
+		std::vector<double> values;
+		frame_vec frames;
+	};
+	std::mutex sampleMutex;
+	std::vector<Samples> pendingSamples;
+	void WritePoint(double timestamp, int signb, double* val);
 
 	wxPanel* plot_leftpanel_ = nullptr;
 	wxPanel* plot_rightpanel_ = nullptr;
@@ -83,7 +94,12 @@ public:
 	void show_all_signals(bool isDisplayed);
 	void start_graph(LOGTYPE ReccordingType, int SignalNumber, std::string opt_header);
 	void stop_graph();
-	void graph_addpoint(const int signb, double val[]);
+	/// Copy the acquisition time before handing the point to the UI.
+	void QueuePoint(std::vector<double> values);
+	/// Transfer ownership of a complete acquisition batch.
+	void QueueFrames(frame timestamps, frame_vec frames);
+	/// Write and display queued samples on the UI thread.
+	void FlushSamples();
 	void graph_addpoints(frame timestamp, frame_vec values);
 
 	double get_signal_min_value(size_t id, int SignalNumber);

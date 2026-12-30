@@ -16,31 +16,8 @@ cSimplePoll::cSimplePoll(cObjectmanager* obj_manager, cMeasurementmanager* meas_
 
 void cSimplePoll::runonce()
 {
-	std::print("[*] cSimPoll runonce\n");
-
-		// Get external references
-
-	m_statusbar = m_obj_manager->get_status_bar();
 	m_plot = m_obj_manager->get_plot();
-	m_footer = m_obj_manager->get_footer();
-	assert(m_statusbar != nullptr);
-	assert(m_plot != nullptr);
-	assert(m_footer != nullptr);
-
-		// Check everything is ok
-
-	assert(m_cycle_controler->get_total_loop() >= 0); // 0 to n
-	assert(m_cycle_controler->get_total_step() >= 0);// 0 to n
-	assert(m_cycle_controler->get_total_step() < 300);
-	assert(m_cycle_controler->get_current_loop() >= 0);// 0 to n
-	if (m_plot->get_graph_state() == false)
-	{
-		std::print("[!] cMeasurementcontroler->get_graph_state() state = stop\n");
-		return;
-	}
-
-		// Set instrument initial value
-
+	assert(m_plot);
 	write_instruments();
 }
 
@@ -62,20 +39,11 @@ void cSimplePoll::stop() {
 inline bool check_instr_setpoint(double value[MAX_CHAN], size_t read, size_t len)
 {
 	std::cout << std::format("[GET] double[]:{};{};{};{}, length:{}\n", value[0], value[1], value[2], value[3], read);
-	if (len != read)
+	if (len != read || read > MAX_CHAN)
 	{
-		MessageBox(GetFocus(), L"Can't read instrument command in the table view\n", L"Fail", S_OK);
-		assert(len == read);
+		std::cerr << "[!] Invalid instrument setpoint count.\\n";
 		return false;
 	}
-
-	if (read > MAX_CHAN)
-	{
-		MessageBox(GetFocus(), L"[!] Read > MAX_CHAN\n", L"Fail", S_OK);
-		assert(read < MAX_CHAN);
-		return false;
-	}
-
 	return true;
 }
 
@@ -110,7 +78,8 @@ void cSimplePoll::write_instruments()
 				return;
 			}
 
-			check_instr_setpoint(value, read, writeNumbers);
+			if (!check_instr_setpoint(value, read, writeNumbers))
+				return;
 
 			//std::cout << "Value: " << value[0] << "\n";
 			//std::cout << "Old Value: " << old_value[0] << "\n";
@@ -148,34 +117,13 @@ void cSimplePoll::read_instruments()
 	assert(m_meas_pool.size() < MAX_CHAN);
 
 	std::print("[*] cSimPoll read from instruments\n");
-	DATAS datas;
-
-	std::vector<std::vector<double>> datas_pack;
+	std::vector<double> values;
 	for (auto meas : m_meas_pool)
 	{
-			// Read data from instrument
-
-		datas = meas->read();
-		assert(datas.buffer);
-		assert(datas.buffer_size > 0);
-		assert(datas.buffer_size < MAX_CHAN);
-
-			// Add raw point to a vector
-
-		std::vector<double> val;
-		for (size_t i = 0; i < datas.buffer_size; i++)
-		{	
-			assert(datas.buffer[i]);
-			val.push_back(datas.buffer[i]);
-
-				// Add the vector of size 1 to the datas_pack of n signals
-
-			datas_pack.push_back(val);
-		}
+		const auto data = meas->read();
+		if (data.buffer && data.buffer_size > 0)
+			values.insert(values.end(), data.buffer, data.buffer + data.buffer_size);
 	}
-	assert(datas_pack.size() > 0);
-	assert(datas_pack.size() < MAX_CHAN);
-
-	m_plot->graph_addpoint(datas.buffer_size, datas.buffer);
-	return;
+	if (!values.empty())
+		m_plot->QueuePoint(std::move(values));
 }

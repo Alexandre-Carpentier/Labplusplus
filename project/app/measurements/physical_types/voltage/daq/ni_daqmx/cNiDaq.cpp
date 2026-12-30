@@ -10,6 +10,7 @@
 #include "cMeasurement.h"
 #include <string>
 #include <print>
+#include <wx/log.h>
 
 typedef int32(*DAQmxSelfTestDevice_)(const char deviceName[]);
 typedef int32(*DAQmxGetDevAISupportedMeasTypes_)(const char device[], int32* data, uInt32 arraySizeInElements);
@@ -564,7 +565,7 @@ DATAS cNiDaq::read()
 
             if (0 != DAQret)
             {
-                MessageBox(0, 0, L"DAQmxReadAnalogF64 Failed", 0);
+                wxLogError("[!] DAQmxReadAnalogF64 failed (%d).", static_cast<int>(DAQret));
                 mDAQmxClearTask(analog_taskHandle);
                 //TODO: exit
             }
@@ -760,7 +761,7 @@ CHUNKS cNiDaq::read_multiple()
             {
                 std::print("The application is not able to keep up with the hardware acquisition. Increasing the buffer size, reading the data more frequently, or specifying a fixed number of samples to read instead of reading all available samples might correct the problem. \n");
             }
-            MessageBox(0, 0, L"DAQmxReadAnalogF64 Failed", 0);
+            wxLogError("[!] DAQmxReadAnalogF64 failed (%d).", static_cast<int>(DAQret));
         }
       
         // Nombre d'échantillons à copier (ne pas dépasser MAX_FRAME)

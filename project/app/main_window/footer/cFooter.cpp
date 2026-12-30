@@ -19,6 +19,7 @@
 
 cFooter::cFooter(wxWindow* inst, cPlot* m_plot, cTable* m_table, cConfig* m_config, std::shared_ptr <cDeviceMonitor> devmon)
 {
+	Bind(wxEVT_TIMER, &cFooter::OnUiTimer, this, uiTimer.GetId());
 	cycle_controler = std::make_shared<cCycleControler>(m_table, inst);
 
 	std::cout << "cFooter ctor...\n";
@@ -86,7 +87,10 @@ wxBoxSizer* cFooter::GetSizer()
 
 void cFooter::startButtonClicked(wxCommandEvent& evt)
 {
-	if (m_plot_->get_graph_state() == false)
+	if (inst_->IsBeingDeleted())
+		return;
+
+	if (!meas_controler)
 	{
 			// reset zoom slider to x1
 
@@ -404,12 +408,6 @@ void cFooter::startButtonClicked(wxCommandEvent& evt)
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
-		// CYCLE CONTROLER
-		////////////////////////////////////////////////////////////////////////////////
-		std::cout << "[*] Starting cycle controler.\n";
-		cycle_controler->start();
-
-		////////////////////////////////////////////////////////////////////////////////
 		// MEASUREMENT MANAGER
 		////////////////////////////////////////////////////////////////////////////////
 		meas_manager->start_all_devices();
@@ -423,23 +421,85 @@ void cFooter::startButtonClicked(wxCommandEvent& evt)
 		meas_controler->subscribe(m_table_);
 	
 		size_t sizesig = meas_manager->get_measurement_total_channel_number();
-		meas_controler->start();
-
 		m_plot_->start_graph(Rec, sizesig, head);
+		if (!m_plot_->get_graph_state())
+		{
+			FinishAcquisition(false);
+			return;
+		}
+
+		double interval = 0;
+		freq->GetValue().ToCDouble(&interval);
+		meas_controler->set_aquisition_rate(interval);
+		displayedStep = -1;
+		displayedLoop = m_table_->get_loop_number();
+		cycle_controler->start();
+		meas_controler->start();
+		if (!uiTimer.Start(100))
+		{
+			FinishAcquisition(false);
+			wxLogError("Failed to start the acquisition timer.");
+			return;
+		}
 
 		startbtn->SetBackgroundColour(wxColor(250, 80, 90));
 		startbtn->SetLabelText(L"Stop");	
 	}
 	else
 	{
-		std::cout << "[*] Stopping cycle controler.\n";
-		cycle_controler->stop();
+		FinishAcquisition(true);
+	}
+	evt.Skip();
+}
 
-		m_plot_->stop_graph();
-		
+void cFooter::OnUiTimer(wxTimerEvent&)
+{
+	if (!meas_controler)
+		return;
 
-		std::cout << "m_table_->destroy_cycle() in Footer.cpp\n";
+	if (cycle_controler->IsFinished())
+	{
+		m_table_->set_loop_count(1);
+		if (auto* status = obj_manager->get_status_bar())
+			status->SetLabelText("100 % performed...");
+		FinishAcquisition(true);
+		return;
+	}
 
+	m_plot_->FlushSamples();
+	ratetxt->ChangeValue(wxString::Format("%.1f", meas_controler->GetAcquisitionTimeMs()));
+	const int step = cycle_controler->get_current_step();
+	const int loop = cycle_controler->get_current_loop();
+	if (step <= cycle_controler->get_total_step() && (step != displayedStep || loop != displayedLoop))
+	{
+		m_table_->set_lines_white();
+		m_table_->set_line_highlight(step);
+		if (loop != displayedLoop)
+			m_table_->set_loop_count(loop + 1);
+		displayedStep = step;
+		displayedLoop = loop;
+	}
+}
+
+void cFooter::StopAcquisition()
+{
+	uiTimer.Stop();
+	if (!meas_controler)
+		return;
+
+	meas_controler->stop();
+	cycle_controler->stop();
+	m_plot_->stop_graph();
+	meas_manager->stop_all_devices();
+	meas_manager->set_measurement_controler(nullptr);
+	meas_controler.reset();
+}
+
+void cFooter::FinishAcquisition(bool interactive)
+{
+	if (meas_controler)
+	{
+		StopAcquisition();
 		startbtn->SetBackgroundColour(wxColor(180, 250, 90));
 		startbtn->SetLabelText(L"Start");
 
@@ -481,7 +541,8 @@ void cFooter::startButtonClicked(wxCommandEvent& evt)
 			c6510ui_gui->lockBtn(true);
 		}
 
-		meas_manager->stop_all_devices();
+		if (!interactive)
+			return;
 		////////////////////////////////////////////////////////////////////////////////
 		// DRAW FULL GRAPH WITH GNUPLOT?
 		////////////////////////////////////////////////////////////////////////////////
@@ -601,14 +662,14 @@ void cFooter::startButtonClicked(wxCommandEvent& evt)
 			if (f != NULL)
 			{
 				// set gnuplot script
-	
+
 				fprintf(f, "set terminal pdf\n");
 				fprintf(f, "set encoding utf8\n");	
 				fprintf(f, "set output \"%s\"\n", pdf_file.c_str());
 				fprintf(f, "set encoding utf8\n");
 				fprintf(f, "#set xrange [0.0:600.0]\n");
 				fprintf(f, "#set yrange [0.0:20.0]\n");
-	
+
 				fprintf(f, "set key outside\n");
 				
 				for (size_t i =1; i <= signals_vec.size(); i++)
@@ -677,8 +738,6 @@ void cFooter::startButtonClicked(wxCommandEvent& evt)
 
 		//devmon->lookup_start();
 	}
-
-	evt.Skip();
 }
 
 void cFooter::freqButtonClicked(wxCommandEvent& evt)
