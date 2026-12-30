@@ -1,5 +1,5 @@
 #include "cPoller.h"
-//#include "cMeasurementControler.h"
+#include "SampleRow.h"
 #include <print>
 #include <chrono>
 #include <thread>
@@ -113,17 +113,11 @@ void cSimplePoll::write_instruments()
 
 void cSimplePoll::read_instruments()
 {
-	assert(m_meas_pool.size() > 0);
-	assert(m_meas_pool.size() < MAX_CHAN);
-
-	std::print("[*] cSimPoll read from instruments\n");
-	std::vector<double> values;
-	for (auto meas : m_meas_pool)
+	auto values = ReadSampleRow(m_meas_pool);
+	if (values.empty())
 	{
-		const auto data = meas->read();
-		if (data.buffer && data.buffer_size > 0)
-			values.insert(values.end(), data.buffer, data.buffer + data.buffer_size);
+		std::cerr << "[!] Skipping empty or incomplete sample row.\n";
+		return;
 	}
-	if (!values.empty())
-		m_plot->QueuePoint(std::move(values));
+	m_plot->QueuePoint(std::move(values));
 }
