@@ -8,7 +8,8 @@
 #include "cCycleControler.h"
 #include <wx/wx.h>
 #include <thread>
-#include <Windows.h>
+#include <chrono>
+#include <condition_variable>
 #include <mutex>
 #include <memory>
 #include <vector>
@@ -55,29 +56,26 @@ bool cCycleControler::get_current_step_param(STEPSTRUCT& currentStep)
 
 void cCycleControler::poll(std::stop_token token)
 {
-	while (!token.stop_requested() && wait_for_step_duration(token))
+	// The timer never needs the mutex used by instrument polling.
+	std::condition_variable_any timer;
+	std::mutex timerMutex;
+	while (!token.stop_requested())
 	{
+		const std::chrono::duration<double> duration(m_cycle->get_duration());
+		{
+			std::unique_lock timerLock(timerMutex);
+			timer.wait_for(timerLock, token, duration, [] { return false; });
+		}
+
 		std::lock_guard lock(cycle_mutex);
+		if (token.stop_requested())
+			break;
 		if (m_cycle->next() == cCycle::StepResult::Completed && !handle_cycle_completion())
 		{
 			finished = true;
 			break;
 		}
 	}
-}
-
-bool cCycleControler::wait_for_step_duration(std::stop_token token)
-{
-	const auto startTick = PerformanceCounter();
-	
-	const double duration = m_cycle->get_duration();
-	while (!token.stop_requested())
-	{
-		const double elapsed = static_cast<double>(PerformanceCounter() - startTick) / freq;
-		if (elapsed >= duration)
-			break;
-	}
-	return !token.stop_requested();
 }
 
 bool cCycleControler::handle_cycle_completion()
@@ -143,20 +141,6 @@ void cCycleControler::stop()
 	m_table_->set_lines_white();
 	m_cycle->clear_cycles();
 	std::cout << "[*] cCycleControler stopped\n";
-}
-
-inline long long cCycleControler::PerformanceFrequency()
-{
-	LARGE_INTEGER li;
-	QueryPerformanceFrequency(&li);
-	return li.QuadPart;
-}
-
-inline long long cCycleControler::PerformanceCounter()
-{
-	LARGE_INTEGER li;
-	QueryPerformanceCounter(&li);
-	return li.QuadPart;
 }
 
 cCycleControler::~cCycleControler()

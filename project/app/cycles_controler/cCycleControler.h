@@ -34,9 +34,6 @@ public:
 private:
 	std::mutex cycle_mutex;
 	void poll(std::stop_token token);
-	
-	// Helper functions for poll()
-	bool wait_for_step_duration(std::stop_token token);
 	bool handle_cycle_completion();
 	std::atomic<bool> finished{false};
 
@@ -45,11 +42,6 @@ private:
 	cTable* m_table_ = nullptr;
 	wxWindow* inst_ = nullptr;
 
-
-	inline long long PerformanceFrequency();
-	inline long long PerformanceCounter();
-
-	long long freq = PerformanceFrequency();
 	std::jthread thread;
 };
 
