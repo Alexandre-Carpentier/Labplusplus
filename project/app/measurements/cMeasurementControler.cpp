@@ -96,7 +96,7 @@ void cMeasurementControler::poll(std::stop_token st)
 
 		const double m_time = m_tick.get_tick();
 
-		if (m_time > freq_s_.load() / 1000)
+		if (m_time > get_aquisition_rate() / 1000.0)
 		{
 			
 			m_tick.start_tick();
@@ -127,17 +127,14 @@ void cMeasurementControler::stop()
     std::cout << "[*] cMeasurementControler has joined...\n";
 }
 
-double cMeasurementControler::get_aquisition_rate()
+double cMeasurementControler::get_aquisition_rate() const
 {
-	std::cout << "cMeasurementcontroler->get_rate...\n";
-	return freq_s_;
+	return samplingIntervalMs.load(std::memory_order_relaxed);
 }
 
-void cMeasurementControler::set_aquisition_rate(double freq_s)
+void cMeasurementControler::set_aquisition_rate(double intervalMs)
 {
-	std::cout << "cMeasurementcontroler->set_rate...\n";
-	freq_s_ = freq_s;
-	return;
+	samplingIntervalMs.store(intervalMs, std::memory_order_relaxed);
 }
 
 
