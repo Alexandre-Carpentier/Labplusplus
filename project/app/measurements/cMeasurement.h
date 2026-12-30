@@ -88,6 +88,8 @@ private:
 	DATAS result_struct;
 	CURRENT_DEVICE_CONFIG_STRUCT config_struct_;
 public:
+	/// Allow device cleanup when deleting through a measurement pointer.
+	virtual ~cMeasurement() = default;
 
 	virtual void set_configuration_struct(CURRENT_DEVICE_CONFIG_STRUCT *config_struct) = 0;
 	virtual int launch_device() = 0;
