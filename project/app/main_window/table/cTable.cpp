@@ -11,13 +11,14 @@
 #include <string>
 #include <memory>
 #include <format>
+#include <cmath>
 #include <vector>
 
 #include <filesystem>
 #include "cSerialize.h"
 #include "cSignalDisplay.h"
 
-void cTable::serialize(std::string config_name)
+void cTable::serialize()
 {
 	size_t col = 0;
 	for (auto enable : col_enable)
@@ -277,16 +278,9 @@ cTable::~cTable()
 {
 	std::cout << "cTable dtor...\n";
 
-	// Serialize
-	std::vector<std::string>name_vec = m_config_->get_plugin_name_vec();
-	for (auto name : name_vec)
-	{
-		serialize(name);
-	}
-
-	delete stat; // TODO wxwidget delete stat automatically ?
-	stat = nullptr;
-	// Save current row values
+	serialize();
+	inst_->Unbind(wxEVT_COMMAND_BUTTON_CLICKED, &cTable::clearButtonClicked, this, IDCTABLEBTNRESET);
+	stat->stop(); // The parent window owns the statistics control.
 }
 
 int cTable::get_step_number()
@@ -317,12 +311,11 @@ int cTable::get_loop_number()
 
 double cTable::get_total_step_duration()
 {
-	double sec = 0.0;
-	for (int row = 0; row < get_last_active_line(); row++)
-	{
-		sec += wxAtof(grid->GetCellValue(row, get_last_active_col()));
-	}
-	return sec;
+	if (get_last_active_line() < 0)
+		return 0;
+	cCycle cycle;
+	cycle.set_step_table(get_step_table());
+	return cycle.EstimatedDuration();
 }
 
 std::vector<STEPSTRUCT> cTable::get_step_table()
@@ -387,12 +380,7 @@ std::vector<STEPSTRUCT> cTable::get_step_table()
 
 void cTable::start_statistic(std::shared_ptr<cCycle> m_cycle)
 {
-	// if stat already created, reset it
-	if (stat->isTick())
-	{
-		stat->reset();
-	}
-
+	stat->reset();
 	stat->start(m_cycle);
 }
 
@@ -461,17 +449,12 @@ int cTable::get_last_active_line()
 			return i-1;
 		}
 	}
-	return 0;
+	return LINE_NB - 1;
 }
 
 int cTable::get_last_active_col()
 {
-	int col_num = grid->GetNumberCols();
-
-	double duration = wxAtof(grid->GetCellValue(0, col_num));
-
-	assert(duration > 0.0);
-	return duration;
+	return grid->GetNumberCols() - 1;
 }
 
 bool cTable::IsActiveLine(const int line)
@@ -564,7 +547,7 @@ cDurationStatisticCtrl::cDurationStatisticCtrl(wxWindow* parent) :
 
 cDurationStatisticCtrl::~cDurationStatisticCtrl()
 {
-	delete tick;
+	wxTimer::Stop();
 }
 
 
@@ -573,20 +556,7 @@ void cDurationStatisticCtrl::start(std::shared_ptr<cCycle> m_cycle)
 	// Save references
 	m_cycle_ = m_cycle;
 
-	// Compute & display statistic timestamps
-	double sec = 0.0;
-	auto cycle_obj = m_cycle_->get_cycles();
-	auto step_table = cycle_obj->step_table;
-	for (auto& step : step_table)
-	{
-		sec += step.duration;
-	}
-	assert(sec > 0);
-
-	//todo: loop count must be in step table
-
-	auto duration_s = sec * m_cycle_->get_total_loop_number();
-	//auto step_number = j * m_cycle_->get_current_loop();
+	const double duration_s = m_cycle_->EstimatedDuration();
 
 	// Fill indicators
 	wxString current_timestamp = "Started at :" + get_current_timestamp();
@@ -602,13 +572,13 @@ void cDurationStatisticCtrl::start(std::shared_ptr<cCycle> m_cycle)
 	
 	int j = m_cycle->get_total_step_number();
 	saved_total_step = j;
-	wxString cycle_status = std::format("Performed: 1/{} cyles", saved_total_cycle);
+	wxString cycle_status = std::format("Performed: 1/{} cycles", saved_total_cycle);
 	cycle_step_state->SetLabelText(cycle_status);
 
 	// Update timestamp every 0.5s with a timer event
-	tick = new cTick;
 	wxTimer::Start(500);
-	tick->start_tick();
+	GetLocalTime(&savedst);
+	SystemTimeToFileTime(&savedst, &savedft);
 }
 
 void cDurationStatisticCtrl::stop()
@@ -627,24 +597,13 @@ void cDurationStatisticCtrl::reset()
 
 	cycle_step_state->SetLabelText("Performed: / cyles");
 
-	assert(tick != nullptr);
-	tick->reset_tick();
+	wxTimer::Stop();
 
 	savedst = { 0 };
 	savedft = { 0 };
 	saved_total_cycle = 0;
 	saved_total_step = 0;
 }
-
-bool cDurationStatisticCtrl::isTick()
-{
-	if (tick)
-		return true;
-	else
-		return false;
-}
-
-
 
 /*
 * Called by the system of by wxWidgets when the panel needs
@@ -706,7 +665,7 @@ std::string cDurationStatisticCtrl::get_current_timestamp()
 	return timestamp;
 }
 
-std::string cDurationStatisticCtrl::add_to_current_timestamp(size_t duration_s)
+std::string cDurationStatisticCtrl::add_to_current_timestamp(double duration_s)
 {
 	SYSTEMTIME st = { 0 };
 	FILETIME ft = { 0 };
@@ -721,7 +680,10 @@ std::string cDurationStatisticCtrl::add_to_current_timestamp(size_t duration_s)
 	ULARGE_INTEGER u = { 0 };
 
 	memcpy(&u, &ft, sizeof(u));
-	u.QuadPart += duration_s * 10000000LLU;
+	const double ticks = duration_s * 10000000.0;
+	if (!std::isfinite(ticks) || ticks < 0 || ticks >= static_cast<double>(MAXLONGLONG - u.QuadPart))
+		return "out of range";
+	u.QuadPart += static_cast<ULONGLONG>(std::round(ticks));
 	memcpy(&ft, &u, sizeof(ft));
 
 	FileTimeToSystemTime(&ft, &st);

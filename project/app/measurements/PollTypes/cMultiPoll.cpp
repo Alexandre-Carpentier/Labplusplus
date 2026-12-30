@@ -128,8 +128,11 @@ void cMultiPoll::read_instruments()
 			// Read data from instruments
 
 		chunks = meas->read_multiple();
-		assert(chunks.size() > 0);
-		assert(chunks.size() <= MAX_CHAN);
+		if (chunks.size() == 0 || chunks.size() > MAX_CHAN)
+		{
+			std::cerr << "[!] Skipping incomplete sample batch.\n";
+			return;
+		}
 
 			// Stack all frames
 

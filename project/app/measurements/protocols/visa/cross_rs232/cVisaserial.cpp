@@ -24,129 +24,28 @@ cSerial::cSerial(std::wstring addr)
 
 err_struct cSerial::init()
 {
-	//std::wcout << L"[*] cSerial init() called\n";
-	assert(device_name_.size() > 0);
-	assert(ressource_manager > 0);
+	if (!ressource_manager)
+		return {L"[!] VISA resource manager unavailable.", -1};
 
-	std::string device_utf8 = ConvertWideToUtf8(device_name_);
-
-	if (device_utf8.compare("magic") == 0) // if magic used. No address is specified. Searching for the first one available
+	std::string visa_device = ConvertWideToUtf8(device_name_);
+	if (device_name_ == L"magic")
 	{
-		device_utf8.clear();
-
-		//TCPIP0::169.254.254.001::inst0::INSTR
-		ViPFindList list = 0;
-		ViPUInt32 count = 0;
-		
-#define INSTR_SIZE 512
-		char instr[INSTR_SIZE] = "";		
-		if (VI_SUCCESS != mviFindRsrc(ressource_manager, ViString("ASRL*?::*INSTR"), list, count, instr))
-		{
-			return { std::wstring(L"[!] viFindRsrc() failled."), -1 };
-		}
-
-		assert(count != nullptr);
-		assert(*count > 0 );
-		assert(list != nullptr);
-		assert(*list > 0 );
-
-		assert(strnlen(instr, INSTR_SIZE) > 0);
-
-		if (strnlen(instr, INSTR_SIZE) > 0)
-		{
-			device_utf8 = instr; // load value into a standard string
-		}
-		else
-		{
-			return { std::wstring(L"[!] viFindRsrc() failed. instrument returned is 0 characters"), -2 };
-		}
-
+		if (!FindFirstResource("ASRL?*::INSTR", visa_device))
+			return {L"[!] No VISA serial instrument found.", -1};
 	}
-	assert(device_utf8.size() > 0 );
-	assert(device_utf8.size() <  64 );
-
-	//status = viOpen(ressource_manager, (ViConstRsrc)this->device_name_.c_str(), VI_NO_LOCK, 0, &device_);
-	/*
-	// build VISA ressource address -> ex:\\.\COM34
-	// C Style
-	wchar_t* addr = nullptr;
-	int addr_length = (device_name_.size()+1);
-	addr = (wchar_t*) malloc(addr_length);
-	if(addr == nullptr)
+	else if (!visa_device.starts_with("ASRL"))
 	{
-		MessageBox(0, L"Fail", L"Fail to allocate addr buffer in cSerial::init()", S_OK);
-		return { std::wstring(L"[!] Fail to allocate addr buffer in cSerial::init()."), -2 };
+		if (visa_device.starts_with(R"(\\.\)"))
+			visa_device.erase(0, 4);
+		if (!visa_device.starts_with("COM"))
+			return {L"[!] Invalid serial address.", -1};
+		const auto number = visa_device.substr(3);
+		if (number.empty() || number.find_first_not_of("0123456789") != std::string::npos
+			|| number.find_first_not_of('0') == std::string::npos)
+			return {L"[!] Invalid serial port number.", -1};
+		visa_device = "ASRL" + number + "::INSTR";
 	}
 
-	// copy std::string
-	wchar_t com_id[4] = L"";
-	wcsncpy(addr, device_name_.c_str(), device_name_.size() + 1);
-	addr[device_name_.size() + 1] = L'\0';
-	for (int i = 0; i < wcslen(addr); i++)
-	{
-		int max_digit = 3;
-		if (addr[i] >= L'0' && addr[i] <= L'9')
-		{
-			// Sanitize
-			max_digit--;
-			if(max_digit==0)
-			{
-				return { std::wstring(L"[!] Fail to resolve addr com ID is > 3 digit."), -3 };
-			}
-			
-			com_id[i]=addr[i]; // One unicode char
-		}
-		i++;
-	}
-
-	// Sanitize
-	if (wcscmp(com_id, L"") == 0)
-	{
-		wcscpy(com_id, L"*");
-	}
-
-	free(addr);
-	addr = nullptr;
-
-	// C style end
-	*/
-
-	char* p = nullptr;
-	std::string utf8_com = device_utf8.substr(7);
-	long com_numb = strtol(utf8_com.c_str(), &p, 10);
-
-	if (p == utf8_com.c_str())
-	{
-		std::cout << "[!] error\n";
-	}
-	assert(com_numb > 0);
-	assert(com_numb < 255);
-
-	//long com_numb = 4;
-	if (com_numb < 0)
-	{
-		return { std::wstring(L"[!] strtol() failled."), -4 };
-	}
-	if (com_numb == 0)
-	{
-		return { std::wstring(L"[!] strtol() failled."), -5 };
-	}
-	if (com_numb > 255)
-	{
-		return { std::wstring(L"[!] strtol() failled."), -6 };
-	}
-
-	assert(com_numb >= 1 );
-	assert(com_numb < 255 );
-
-	std::string utf8_com_number = std::to_string(com_numb); // convert long to string
-	std::string visa_device = std::format("ASRL{}::INSTR", utf8_com_number);
-
-	assert(visa_device.size() <  14);
-
-	// TODO: check VI_NULL vs VI_NOLOCK
-	//status = viOpen(ressource_manager, (ViRsrc)device_name_.c_str(), VI_NULL, 0, &device_);
-	//status = viOpen(ressource_manager, (ViRsrc)"ASRL4::INSTR", VI_NULL, 0, &device_);
 	device_ = 0;
 	status = mviOpen(ressource_manager,  (ViRsrc)visa_device.c_str(), VI_NULL, 0, &device_);
 	if (status != VI_SUCCESS)
@@ -160,7 +59,7 @@ err_struct cSerial::init()
 	status = mviClear(device_);
 
 	// For Serial and TCP/IP socket connections enable the read Termination Character, or read's will timeout
-	ViChar fullAddress[100] = "";
+	ViChar fullAddress[VI_FIND_BUFLEN] = "";
 	mviGetAttribute(device_, VI_ATTR_RSRC_NAME, fullAddress);
 	if (strncmp("ASRL", fullAddress, 4) != 0)
 	{
@@ -216,14 +115,11 @@ err_struct cSerial::init()
 err_struct cSerial::close()
 {
 	//std::wcout << L"[*] cSerial close() called\n";
-	mviClose(device_);
-	mviClose(ressource_manager);
-	/*
-	'Lab++.exe' (Win32) : Déchargé 'C:\Program Files\IVI Foundation\VISA\Win64\NIvisa\PxiPlugins\NiViPpiP.dll'
-'Lab++.exe' (Win32) : Déchargé 'C:\Program Files\Keysight\IO Libraries Suite\bin\ioModInstPpi.dll'
-Le thread 0x73d4 s'est arrêté avec le code 0 (0x0).
-'Lab++.exe' (Win32) : Déchargé 'C:\Program Files\IVI Foundation\VISA\Win64\NIvisa\PxiPlugins\NiViPpiD.dll'
-*/
+	if (device_ != VI_NULL)
+		mviClose(device_);
+	if (ressource_manager != VI_NULL)
+		mviClose(ressource_manager);
+	device_ = ressource_manager = VI_NULL;
 	last_error.err_msg = std::wstring(L"OK");
 	last_error.err_code = 0;
 	return last_error;

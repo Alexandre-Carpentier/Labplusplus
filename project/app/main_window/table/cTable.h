@@ -37,7 +37,8 @@ public:
 	wxBoxSizer* h_indicators_sizer = nullptr;
 	wxGrid* grid = nullptr;
 
-	void serialize(std::string config_name);
+	/// Persist all enabled columns while the grid is still alive.
+	void serialize();
 	void deserialize(std::string config_name);
 
 	virtual void update(void* arg); // Observe current result
@@ -99,7 +100,6 @@ public:
 	void start(std::shared_ptr<cCycle>  m_cycle);
 	void stop();
 	void reset();
-	bool isTick();
 
 
 	void paintEvent(wxPaintEvent& evt);
@@ -107,13 +107,12 @@ public:
 	void render(wxDC& dc);
 private:
 	std::string get_current_timestamp();
-	std::string add_to_current_timestamp(size_t duration_s);
+	std::string add_to_current_timestamp(double duration_s);
 	std::string compute_elapsed_timestamp();
 	void Notify();
 
 	std::shared_ptr<cCycle> m_cycle_;
 
-	cTick* tick = nullptr;
 	wxStaticText* started = nullptr;
 	wxStaticText* end = nullptr;
 	wxStaticText* elapsed = nullptr;

@@ -19,7 +19,7 @@ bool csv::add_header(std::string str)
 {
 	m_file << str << '\n';
 	std::cout << "[*] Writing header: " << str << " in  csv mode\n";
-	return true;
+	return m_file.flush().good();
 }
 
 bool csv::add_value(std::string value)

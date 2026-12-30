@@ -25,27 +25,13 @@ cTcp::cTcp(std::wstring addr)
 err_struct cTcp::init()
 {
 	std::wcout << L"[*] cSerial init() called\n";
-	assert(ressource_manager>0);
-
-	if (device_name_.compare(L"magic") == 0)
-	{
-		//TCPIP0::169.254.254.001::inst0::INSTR
-		ViPFindList list = 0;
-		ViPUInt32 count = 0;
-#define INSTR_SIZE 260
-		ViChar instrument_name[INSTR_SIZE] = "";
-		if (VI_SUCCESS != mviFindRsrc(ressource_manager, ViString("TCPIP*?::*INSTR"), list, count, instrument_name))
-		{
-			return { std::wstring(L"[!] viOpen() failled."), -1 };
-		}
-		assert(strnlen(instrument_name, INSTR_SIZE) > 0);
-
-		// Convert to wide string
-		device_name_ = ConvertUtf8ToWide(instrument_name);
-		assert(device_name_.size() > 0);
-	}
+	if (!ressource_manager)
+		return {L"[!] VISA resource manager unavailable.", -1};
 
 	std::string device_utf8 = ConvertWideToUtf8(device_name_);
+	if (device_name_ == L"magic" && !FindFirstResource("TCPIP?*::INSTR", device_utf8))
+		return {L"[!] No VISA TCPIP instrument found.", -1};
+
 	device_ = 0;
 	status = mviOpen(ressource_manager, (ViRsrc)device_utf8.c_str(), VI_NO_LOCK, 0, &device_);
 	if (status != VI_SUCCESS)
@@ -55,7 +41,7 @@ err_struct cTcp::init()
 	assert(device_ > 0);
 
 	// For Serial and TCP/IP socket connections enable the read Termination Character, or read's will timeout
-	ViChar fullAddress[100] = "";
+	ViChar fullAddress[VI_FIND_BUFLEN] = "";
 	mviGetAttribute(device_, VI_ATTR_RSRC_NAME, fullAddress);
 	if (strncmp("TCPIP", fullAddress, 5) != 0)
 	{
@@ -76,8 +62,11 @@ err_struct cTcp::init()
 err_struct cTcp::close()
 {
 	std::wcout << L"[*] cSerial close() called\n";
-	mviClose(device_);
-	mviClose(ressource_manager);
+	if (device_ != VI_NULL)
+		mviClose(device_);
+	if (ressource_manager != VI_NULL)
+		mviClose(ressource_manager);
+	device_ = ressource_manager = VI_NULL;
 	last_error.err_msg = std::wstring(L"OK");
 	last_error.err_code = 0;
 	return last_error;

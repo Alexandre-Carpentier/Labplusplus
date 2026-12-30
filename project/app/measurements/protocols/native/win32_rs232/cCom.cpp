@@ -6,6 +6,7 @@
 // Licence:     LGPL-2.1-or-later
 /////////////////////////////////////////////////////////////////////////////
 #include "cCom.h"
+#include <algorithm>
 
 cCom::cCom()
 {
@@ -35,30 +36,17 @@ err_struct cCom::init()
 		device_name_ = L"COM1";
 	}
 
-	std::wcout << L"lpFileName" << device_name_;
-	hCom = CreateFile(device_name_.c_str(), GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-
+	close();
+	hCom = CreateFileW(device_name_.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
+		OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
 	if (hCom == INVALID_HANDLE_VALUE)
-	{
-		if (GetLastError() == ERROR_FILE_NOT_FOUND)
-		{
-			std::wcout << L"\nError: \nThe system cannot find the file specified (" << device_name_ << L")\n";
-		}
-		else if (GetLastError() == ERROR_INVALID_NAME)
-		{
-			std::wcout << L"\nError: \n" << hCom << L" 'filename, directory name, or volume label syntax is incorrect'\n";
-		}
-		else
-		{
-			std::wcout << L"Handle creation error code: " << GetLastError() << L"\n";
-		}
-		std::wcout << L"CreateFile returned an invalid handle value.";
-	}
+		return last_error = {L"[!] Cannot open serial port.", -1};
 
+	dcbSerialParams.DCBlength = sizeof(DCB);
 	if (!GetCommState(hCom, &dcbSerialParams))
 	{
-		std::wcout << L"Error: \ncould not get " << hCom << L" state!\n";
-
+		close();
+		return last_error = {L"[!] GetCommState failed.", -1};
 	}
 
 	// Usefull link:
@@ -78,6 +66,7 @@ err_struct cCom::init()
 
 	if (SetCommState(hCom, &dcbSerialParams) == 0)
 	{
+		close();
 		last_error.err_msg = std::wstring(L"SetCommState() error.\n");
 		last_error.err_code = -1;
 		std::wcout << last_error.err_msg;
@@ -101,7 +90,11 @@ err_struct cCom::init()
 	// WriteTotalTimeoutMultiplier member
 	comTimeOut.WriteTotalTimeoutConstant = 2;
 	// set the time-out parameter into device control.
-	SetCommTimeouts(hCom, &comTimeOut);
+	if (!SetCommTimeouts(hCom, &comTimeOut))
+	{
+		close();
+		return last_error = {L"[!] SetCommTimeouts failed.", -1};
+	}
 
 	last_error.err_msg = std::wstring(L"OK");
 	last_error.err_code = 0;
@@ -110,20 +103,25 @@ err_struct cCom::init()
 
 err_struct cCom::write(std::wstring scpi)
 {
-	assert(scpi.size() > 0);
-
-	DWORD dwBytes = 0x0;
-	if (!WriteFile(hCom, scpi.c_str(), static_cast<DWORD>(std::wcslen(scpi.c_str())), &dwBytes, nullptr))
+	std::string bytes;
+	bytes.reserve(scpi.size());
+	for (const wchar_t ch : scpi)
 	{
-		last_error.err_msg = std::wstring(L"WriteFile() error");
-		last_error.err_code = 0;
-		return last_error;
+		if (ch > 0x7f)
+			return last_error = {L"[!] Serial commands must be ASCII.", -1};
+		bytes.push_back(static_cast<char>(ch));
 	}
 
-	assert(dwBytes > 0);
-	last_error.err_msg = std::wstring(L"OK");
-	last_error.err_code = 0;
-	return last_error;
+	size_t offset = 0;
+	while (offset < bytes.size())
+	{
+		DWORD written = 0;
+		const DWORD count = static_cast<DWORD>((std::min)(bytes.size() - offset, size_t{MAXDWORD}));
+		if (!WriteFile(hCom, bytes.data() + offset, count, &written, nullptr) || written == 0)
+			return last_error = {L"[!] Serial WriteFile failed.", -1};
+		offset += written;
+	}
+	return last_error = {L"OK", 0};
 }
 
 err_struct cCom::read(std::wstring& scpi)
@@ -157,9 +155,16 @@ err_struct cCom::read(std::wstring& scpi)
 
 err_struct cCom::close()
 {
-	std::wcout << L"[*] cCom close() called\n";
-	CloseHandle(hCom);
-	last_error.err_msg = std::wstring(L"OK\n");
-	last_error.err_code = 0;
-	return last_error;
+	if (hCom != INVALID_HANDLE_VALUE)
+	{
+		CloseHandle(hCom);
+		hCom = INVALID_HANDLE_VALUE;
+	}
+	return last_error = {L"OK", 0};
+}
+
+cCom::~cCom()
+{
+	if (hCom != INVALID_HANDLE_VALUE)
+		CloseHandle(hCom);
 }

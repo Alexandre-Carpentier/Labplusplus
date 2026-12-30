@@ -71,8 +71,7 @@ cNiDaq::cNiDaq()
 {
     std::cout << "cNiDaq ctor...\n";
     analog_taskHandle = nullptr;
-    digital_taskHandle;
-    ZeroMemory(digital_taskHandle, MAX_CHAN);
+    ZeroMemory(digital_taskHandle, sizeof(digital_taskHandle));
 
     result.buffer;
     result.buffer_size = 0;
@@ -146,9 +145,10 @@ int cNiDaq::launch_device()
 
         // Setup DAQmx
 
-    if (0 != mDAQmxSelfTestDevice(config_struct_.device_name))
+    if (mDAQmxSelfTestDevice(config_struct_.device_name) < 0)
     {
         MessageBox(0, 0, L"DAQmxSelfTestDevice Failed", 0);
+        return -1;
     }
 
         // Check compatible measurement
@@ -187,9 +187,10 @@ int cNiDaq::launch_device()
 
     int analog_count = 0;
     DAQret = mDAQmxCreateTask("", &analog_taskHandle);
-    if (0 != DAQret)
+    if (DAQret < 0)
     {
         MessageBox(0, 0, L"DAQmxCreateTask for analog channels Failed", 0);
+        return -1;
     }
 
     int digital_count = 0;
@@ -228,7 +229,7 @@ int cNiDaq::launch_device()
                     config_struct_.channel_linearize_shift[c].ToCDouble(&scale_intercept);
                     /*
                     DAQret = DAQmxCreateLinScale(scale_name.c_str(), scale_slope, scale_intercept, DAQmx_Val_Volts, config_struct_.channel_linearize_unit[c].c_str());
-                    if (0 != DAQret)
+                    if (DAQret < 0)
                     {
                         MessageBox(0, 0, L"DAQmxCreateLinScale Failed", 0);
                     }
@@ -274,12 +275,12 @@ int cNiDaq::launch_device()
                         DAQmx_Val_Volts, // return Volt or custom scale
                         NULL);
 
-                    if (0 != DAQret)
+                    if (DAQret < 0)
                     {
                         MessageBox(0, 0, L"DAQmxCreateAIVoltageChan() Failed", 0);
                         mDAQmxClearTask(analog_taskHandle);
                         analog_taskHandle = nullptr;
-                        return 0;
+                        return -1;
                     }
 
                     // If mDAQmxCfgSampClkTiming used: hardware add to the buffer values continuously
@@ -312,12 +313,12 @@ int cNiDaq::launch_device()
                         ""                      // not used
                     );
 
-                    if (0 != DAQret)
+                    if (DAQret < 0)
                     {
                         MessageBox(0, 0, L"DAQmxCreateAIThrmcplChan() Failed", 0);
                         mDAQmxClearTask(analog_taskHandle);
                         analog_taskHandle = nullptr;
-                        return 0;
+                        return -1;
                     }
 
                 }
@@ -342,12 +343,12 @@ int cNiDaq::launch_device()
                         0.3                     // Steinhart equation C
                     );
 
-                    if (0 != DAQret)
+                    if (DAQret < 0)
                     {
                         MessageBox(0, 0, L"DAQmxCreateAIThrmstrChanIex() Failed", 0);
                         mDAQmxClearTask(analog_taskHandle);
                         analog_taskHandle = nullptr;
-                        return 0;
+                        return -1;
                     }
 
                 }
@@ -355,9 +356,10 @@ int cNiDaq::launch_device()
             else if (config_struct_.channel_mode.at(c) == CHANDIGITAL)
             {
                 DAQret = mDAQmxCreateTask("", &digital_taskHandle[c]);
-                if (0 != DAQret)
+                if (DAQret < 0)
                 {
                     MessageBox(0, 0, L"DAQmxCreateTask for digital channels Failed", 0);
+                    return -1;
                 }
 
                 digital_count++;
@@ -373,12 +375,12 @@ int cNiDaq::launch_device()
                         DAQmx_Val_ChanPerLine   // lineGrouping:  DAQmx_Val_ChanPerLine/ DAQmx_Val_ChanForAllLines              
                     );
 
-                    if (0 != DAQret)
+                    if (DAQret < 0)
                     {
                         MessageBox(0, 0, L"DAQmxCreateDIChan() Failed", 0);
                         mDAQmxClearTask(digital_taskHandle[c]);
                         digital_taskHandle[c] = nullptr;
-                        return 0;
+                        return -1;
                     }
                 }
                 // Digital out
@@ -393,12 +395,12 @@ int cNiDaq::launch_device()
                         DAQmx_Val_ChanForAllLines/* DAQmx_Val_ChanPerLine */  // lineGrouping:  DAQmx_Val_ChanPerLine/ DAQmx_Val_ChanForAllLines              
                     );
 
-                    if (0 != DAQret)
+                    if (DAQret < 0)
                     {
                         MessageBox(0, 0, L"DAQmxCreateDOChan() Failed", 0);
                         mDAQmxClearTask(digital_taskHandle[c]);
                         digital_taskHandle[c] = nullptr;
-                        return 0;
+                        return -1;
                     }
                 }
             }
@@ -408,12 +410,13 @@ int cNiDaq::launch_device()
     if (analog_count > 0)
     {
         DAQret = mDAQmxStartTask(analog_taskHandle);
-        if (0 != DAQret)
+        if (DAQret < 0)
         {
             MessageBox(0, 0, L"DAQmxStartTask Failed", 0);
             mDAQmxStopTask(analog_taskHandle);
             mDAQmxClearTask(analog_taskHandle);
             analog_taskHandle = nullptr;
+            return -1;
         }
     }
     else { mDAQmxClearTask(analog_taskHandle); analog_taskHandle = nullptr; }
@@ -422,25 +425,18 @@ int cNiDaq::launch_device()
     {
         for (auto& task : digital_taskHandle)
         {
+            if (!task)
+                continue;
             DAQret = mDAQmxStartTask(task);
-            if (0 != DAQret)
+            if (DAQret < 0)
             {
                 mDAQmxStopTask(task);
                 mDAQmxClearTask(task);
                 std::cout << "[*] DAQmxStopTask() in Usb6001.cpp\n";
                 std::cout << "[*] DAQmxClearTask() in Usb6001.cpp\n";
                 task = nullptr;
+                return -1;
             }
-        }
-    }
-    else 
-    {
-        for (auto& task : digital_taskHandle)
-        {
-                mDAQmxStopTask(task);
-                mDAQmxClearTask(task);
-                std::cout << "[*] No digital input clearing the task\n";
-                task = nullptr;
         }
     }
 

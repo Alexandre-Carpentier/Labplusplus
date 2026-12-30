@@ -51,13 +51,16 @@ int c6510usb::launch_device()
     //device = factory.make(PROTOCOLENUM::VISASERIAL, L"ASRL*::INSTR");
     device = factory.make(PROTOCOLENUM::VISAUSB, config_struct_.device_addr.ToStdWstring());
 
-    // TODO: test device not null
+    if (!device)
+        return -1;
 
     err = device->init();
 
     if (err.err_code != 0)
     {
         MessageBox(GetFocus(), L"Failed to launch c6510usb at init()", L"FAIL", S_OK);
+        device->close();
+        device.reset();
         return -1;
     }
     // Reset the device and configure default settings
@@ -65,6 +68,8 @@ int c6510usb::launch_device()
     if (err.err_code < 0)
     {
         std::wcout << err.err_msg;
+        device->close();
+        device.reset();
         return -1;
     }
 
@@ -74,6 +79,8 @@ int c6510usb::launch_device()
     if (err.err_code < 0)
     {
         std::wcout << err.err_msg;
+        device->close();
+        device.reset();
         return -1;
     }
 
@@ -146,13 +153,17 @@ void c6510usb::set_device_name(std::string name)
 }
 
 void c6510usb::stop_device() {
-    if (!acquireloop.joinable())
+    if (!device)
         return;
 
-    acquireloop.request_stop();
-    acquireloop.join();
+    if (acquireloop.joinable())
+    {
+        acquireloop.request_stop();
+        acquireloop.join();
+    }
     device->write(L"LOC\r\n"); // Set to value
     device->close();
+    device.reset();
 }
 
 c6510usb::~c6510usb() { std::cout << "c6510usb dtor...\n"; };

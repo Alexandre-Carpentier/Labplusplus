@@ -26,48 +26,13 @@ err_struct cVisausb::init()
 {
 	//std::wcout << L"[*] cVisausb init() called\n";
 	assert(device_name_.size() > 0);
-	assert(ressource_manager > 0);
+	if (!ressource_manager)
+		return {L"[!] VISA resource manager unavailable.", -1};
 
 	std::string device_utf8 = ConvertWideToUtf8(device_name_);
+	if (device_name_ == L"magic" && !FindFirstResource("USB?*::INSTR", device_utf8))
+		return {L"[!] No VISA USB instrument found.", -1};
 
-	if (device_utf8.compare("magic") == 0) // if magic used. No address is specified. Searching for the first one available
-	{
-		device_utf8.clear();
-
-		//TCPIP0::169.254.254.001::inst0::INSTR
-		ViPFindList list = 0;
-		ViPUInt32 count = 0;
-
-#define INSTR_SIZE 512
-		char instr[INSTR_SIZE] = "";
-		if (VI_SUCCESS != mviFindRsrc(ressource_manager, ViString("USB*INSTR"), list, count, instr))
-		{
-			return { std::wstring(L"[!] viFindRsrc() failled."), -1 };
-		}
-
-		assert(count != nullptr);
-		assert(*count > 0);
-		assert(list != nullptr);
-		assert(*list > 0);
-
-		assert(strnlen(instr, INSTR_SIZE) > 0);
-
-		if (strnlen(instr, INSTR_SIZE) > 0)
-		{
-			device_utf8 = instr; // load value into a standard string
-		}
-		else
-		{
-			return { std::wstring(L"[!] viFindRsrc() failed. instrument returned is 0 characters"), -2 };
-		}
-
-	}
-	assert(device_utf8.size() > 0);
-	assert(device_utf8.size() < 260);
-
-	// TODO: check VI_NULL vs VI_NOLOCK
-	//status = viOpen(ressource_manager, (ViRsrc)device_name_.c_str(), VI_NULL, 0, &device_);
-	//status = viOpen(ressource_manager, (ViRsrc)"ASRL4::INSTR", VI_NULL, 0, &device_);
 	device_ = 0;
 	status = mviOpen(ressource_manager, (ViRsrc)device_utf8.c_str(), VI_NULL, 0, &device_);
 	if (status != VI_SUCCESS)
@@ -85,7 +50,7 @@ err_struct cVisausb::init()
 	status = mviClear(device_);
 
 	// For Serial and TCP/IP socket connections enable the read Termination Character, or read's will timeout
-	ViChar fullAddress[100] = "";
+	ViChar fullAddress[VI_FIND_BUFLEN] = "";
 	mviGetAttribute(device_, VI_ATTR_RSRC_NAME, fullAddress);
 	if (strncmp("USB", fullAddress, 3) != 0)
 	{
@@ -117,8 +82,11 @@ err_struct cVisausb::init()
 err_struct cVisausb::close()
 {
 	//std::wcout << L"[*] cVisausb close() called\n";
-	mviClose(device_);
-	mviClose(ressource_manager);
+	if (device_ != VI_NULL)
+		mviClose(device_);
+	if (ressource_manager != VI_NULL)
+		mviClose(ressource_manager);
+	device_ = ressource_manager = VI_NULL;
 
 	last_error.err_msg = std::wstring(L"OK");
 	last_error.err_code = 0;

@@ -24,7 +24,8 @@ public:
 	cOscope(wxWindow* inst, std::shared_ptr <cDeviceMonitor> devmon, cSignalTable* signal_table);
 	~cOscope();
 
-	int launch_device(); // Start device with current config
+	/// Apply the current configuration before the device pool starts.
+	void PrepareDevice();
 	wxPanel* get_right_panel();
 	CURRENT_DEVICE_CONFIG_STRUCT GetOscopeConfigStruct();
 	void set_table(cTable* m_table);

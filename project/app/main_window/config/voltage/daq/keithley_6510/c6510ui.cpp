@@ -599,25 +599,16 @@ CURRENT_DEVICE_CONFIG_STRUCT c6510ui::GetDaq6510ConfigStruct()
 	return pimpl->config;
 }
 
-int c6510ui::launch_device()
+void c6510ui::PrepareDevice()
 {
-	if (pimpl->m_daq6510_ == nullptr)
-	{
-		return -1;
-	}
+	if (!pimpl->m_daq6510_)
+		return;
 
-	// Clean address
-	std::size_t pos = 0;
-	for (size_t i = 0; i < 4; i++)
-	{
-		pos += pimpl->config.device_addr.find("::", pos); // Find end of correct addr
-	}
-	pimpl->config.device_addr = pimpl->config.device_addr.substr(0, pos - 1); // resize
-
-
-	pimpl->m_daq6510_->set_configuration_struct(&pimpl->config);
-	//return pimpl->m_daq6510_->launch_device();
-	return 0;
+	auto config = pimpl->config;
+	const auto end = config.device_addr.find("::INSTR");
+	if (end != wxString::npos)
+		config.device_addr = config.device_addr.substr(0, end + 7);
+	pimpl->m_daq6510_->set_configuration_struct(&config);
 }
 
 

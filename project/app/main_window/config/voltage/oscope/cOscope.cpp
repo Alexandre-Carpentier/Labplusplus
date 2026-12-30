@@ -577,25 +577,16 @@ CURRENT_DEVICE_CONFIG_STRUCT cOscope::GetOscopeConfigStruct()
 	return pimpl->config;
 }
 
-int cOscope::launch_device()
+void cOscope::PrepareDevice()
 {
-	if (pimpl->m_oscope_ == nullptr)
-	{
-		return -1;
-	}
+	if (!pimpl->m_oscope_)
+		return;
 
-	// Clean address
-	std::size_t pos = 0;
-	for (size_t i = 0; i < 4; i++)
-	{
-		pos += pimpl->config.device_addr.find("::", pos); // Find end of correct addr
-	}	
-	pimpl->config.device_addr = pimpl->config.device_addr.substr(0, pos-1); // resize
-
-
-	pimpl->m_oscope_->set_configuration_struct(&pimpl->config);
-	//return pimpl->m_oscope_->launch_device();
-	return 0;
+	auto config = pimpl->config;
+	const auto end = config.device_addr.find("::INSTR");
+	if (end != wxString::npos)
+		config.device_addr = config.device_addr.substr(0, end + 7);
+	pimpl->m_oscope_->set_configuration_struct(&config);
 }
 
 

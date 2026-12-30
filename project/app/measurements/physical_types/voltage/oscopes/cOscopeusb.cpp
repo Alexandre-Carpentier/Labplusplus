@@ -57,18 +57,31 @@ int cOscopeusb::launch_device()
     //device = factory.make(PROTOCOLENUM::VISASERIAL, L"ASRL*::INSTR");
     device = factory.make(PROTOCOLENUM::VISAUSB, config_struct_.device_addr.ToStdWstring());
 
-    // TODO: test device not null
+    if (!device)
+        return -1;
 
     err = device->init();
 
     if (err.err_code != 0)
     {
         MessageBox(GetFocus(), L"Failed to launch cOscopeusb at init()", L"FAIL", S_OK);
+        device->close();
+        device.reset();
         return -1;
     }
     // Reset the device and configure default settings
-    device->write(L"*RST\n");
-    device->write(L"AUToscale\n");
+    if (device->write(L"*RST\n").err_code != 0)
+    {
+        device->close();
+        device.reset();
+        return -1;
+    }
+    if (device->write(L"AUToscale\n").err_code != 0)
+    {
+        device->close();
+        device.reset();
+        return -1;
+    }
     
 
     // acquizition loop
@@ -140,13 +153,17 @@ void cOscopeusb::set_device_name(std::string name)
 }
 
 void cOscopeusb::stop_device() {
-    if (!acquireloop.joinable())
+    if (!device)
         return;
 
-    acquireloop.request_stop();
-    acquireloop.join();
+    if (acquireloop.joinable())
+    {
+        acquireloop.request_stop();
+        acquireloop.join();
+    }
     device->write(L"LOC\r\n"); // Set to value
     device->close();
+    device.reset();
 }
 
 cOscopeusb::~cOscopeusb() { std::cout << "cOscopeusb dtor...\n"; };

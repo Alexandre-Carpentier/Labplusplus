@@ -25,50 +25,35 @@ cVisa::cVisa()
 	}
 }
 
+bool cVisa::FindFirstResource(ViConstString pattern, std::string& address)
+{
+	ViFindList list = VI_NULL;
+	ViUInt32 count = 0;
+	ViChar descriptor[VI_FIND_BUFLEN]{};
+	const auto result = mviFindRsrc(ressource_manager, pattern, &list, &count, descriptor);
+	if (list != VI_NULL)
+		mviClose(list);
+
+	const auto length = strnlen(descriptor, sizeof(descriptor));
+	if (result < VI_SUCCESS || !count || !length || length == sizeof(descriptor))
+		return false;
+
+	address.assign(descriptor, length);
+	return true;
+}
+
 err_struct cVisa::init()
 {
-	//std::wcout << L"[*] cVisa init() called\n";
-
-	assert(device_name_.size() < 15);
-	assert(ressource_manager > 0);
-
-	if (device_name_.compare(L"magic") == 0)
-	{
-		device_name_.clear();
-
-		ViPFindList list = 0;
-		ViPUInt32 count = 0;
-
-#define INSTR_SIZE 512
-		char instr[INSTR_SIZE] = "";
-		if (VI_SUCCESS != mviFindRsrc(ressource_manager, ViString("?::*INSTR"), list, count, instr))
-		{
-			return { std::wstring(L"[!] viOpen() failed."), -1 };
-		}
-		assert(count == nullptr);
-		assert(*count > 0);
-		assert(list == nullptr);
-		assert(*list > 0 );
-		assert(strnlen(instr, INSTR_SIZE) > 0);
-
-		if (strnlen(instr, INSTR_SIZE) > 0)
-		{
-			std::string utf8_str = instr; // load value into a standard string
-			device_name_ = ConvertUtf8ToWide(utf8_str); // convert to wide
-		}
-		else
-		{
-			return { std::wstring(L"[!] viFindRsrc() failed. instrument returned is 0 characters"), -2 };
-		}
-	}
-
-	assert(device_name_.size() > 0 );
-	assert(device_name_.size() < 64 );
+	if (!ressource_manager)
+		return {L"[!] VISA resource manager unavailable.", -1};
 
 	std::string dev_name_utf8 = ConvertWideToUtf8(device_name_);
-
-	assert(dev_name_utf8.size() >= 0 );
-	assert(dev_name_utf8.size() < 20);
+	if (device_name_ == L"magic")
+	{
+		if (!FindFirstResource("?*::INSTR", dev_name_utf8))
+			return {L"[!] No VISA instrument found.", -1};
+		device_name_ = ConvertUtf8ToWide(dev_name_utf8);
+	}
 
 	device_ = 0;
 	status = mviOpen(ressource_manager, (ViString)dev_name_utf8.c_str(), VI_NO_LOCK, 0, &device_);
@@ -330,8 +315,17 @@ err_struct cVisa::read(std::wstring& scpi)
 err_struct cVisa::close()
 {
 	//std::wcout << L"[*] cVisa close() called\n";
-	mviClear(device_);
-	mviClose(device_);
+	if (device_ != VI_NULL)
+	{
+		mviClear(device_);
+		mviClose(device_);
+		device_ = VI_NULL;
+	}
+	if (ressource_manager != VI_NULL)
+	{
+		mviClose(ressource_manager);
+		ressource_manager = VI_NULL;
+	}
 	last_error.err_msg = std::wstring(L"OK\n");
 	last_error.err_code = 0;
 	return last_error;

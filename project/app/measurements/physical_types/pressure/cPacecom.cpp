@@ -9,14 +9,9 @@
 #include "cMeasurement.h"
 #include <string>
 
-static double readpoint = 0.0;
-static double setpoint = 0.0;
+#include "PressureReading.h"
 
-cPacecom::cPacecom()
-{
-    std::cout << "cPacesim ctor...\n";
-    result.buffer_size = 1;
-};
+cPacecom::cPacecom() = default;
 
 std::string cPacecom::device_name() { 
     return config_struct_.device_name.ToStdString(); 
@@ -44,8 +39,8 @@ size_t cPacecom::chan_write_count()
 
 int cPacecom::launch_device()
 {
-    //readpoint = 0.0;
-    //setpoint = 0.0;
+    readpoint = invalidPressure;
+    setpoint = 0.0;
 
     // Create the proper implementation of cProtocol with a factory method
     //std::unique_ptr<cProtocol> device = factory.make(PROTOCOLENUM::VISATCP, L"TCPIP0::169.254.254.001::inst0::INSTR");
@@ -54,12 +49,15 @@ int cPacecom::launch_device()
     //device = factory.make(PROTOCOLENUM::VISASERIAL, L"ASRL*::INSTR");
     device = factory.make(PROTOCOLENUM::VISASERIAL, config_struct_.device_addr.ToStdWstring());
 
-    // TODO: test device not null
+    if (!device)
+        return -1;
 
     err = device->init();
 
     if (err.err_code != 0)
     {
+        device->close();
+        device.reset();
         MessageBox(GetFocus(), L"Failed to launch cPacecom at init()", L"FAIL", S_OK);
         return -1;
     }
@@ -73,48 +71,28 @@ int cPacecom::launch_device()
 
 
 
-    // Reset the device
-    std::wstring cmd;
-    cmd = std::format(L"*RST{}\n", module_id);
-    device->write(cmd);
-
-    // init PACE6000 specific command
-    cmd = std::format(L"SOUR{}:PRES 0\n", module_id);
-    device->write(cmd);
-
-    if (config_struct_.channel_physical_unit->compare("Bar rel") == 0)
+    const auto range = config_struct_.channel_physical_unit->compare("Bar rel") == 0
+        ? L"20.00barg" : L"21.00bara";
+    const std::wstring commands[] = {
+        std::format(L"*RST{}\n", module_id),
+        std::format(L"SOUR{}:PRES 0\n", module_id),
+        std::format(L"SOUR{}:PRES:RANGE \"{}\"\n", module_id, range),
+        std::format(L":UNIT{} BAR\n", module_id),
+        std::format(L":SOUR{}:SLEW:MODE max\n", module_id),
+        std::format(L":OUTP{} 1\n", module_id)
+    };
+    for (const auto& command : commands)
     {
-        cmd = std::format(L"SOUR{}:PRES:RANGE \"20.00barg\"\n", module_id);
+        if (device->write(command).err_code != 0)
+        {
+            device->write(std::format(L":OUTP{} 0\n", module_id));
+            device->close();
+            device.reset();
+            return -1;
+        }
     }
-    else
-    {
-        cmd = std::format(L"SOUR{}:PRES:RANGE \"21.00bara\"\n", module_id);
-    }
-    device->write(cmd);
 
-    cmd = std::format(L":UNIT{} BAR\n", module_id);
-    device->write(cmd);
-
-    cmd = std::format(L":SOUR{}:SLEW:MODE max\n", module_id);
-    device->write(cmd);
-
-    cmd = std::format(L":OUTP{} 1\n", module_id);
-    device->write(cmd);
-
-
-    /*
-    // Reset the device
-    device->write(L"*RST\n");
-
-    // init PACE6000 specific command
-    device->write(L"SOUR:PRES 0\n"); // Set to 1 bar abs
-
-    device->write(L":UNIT BAR\n");
-    device->write(L":SOUR:SLEW:MODE max\n");
-    device->write(L":OUTP 1\n");
-    */
-
-    // acquizition loop
+    // Start polling after all setup commands succeed.
     acquireloop = std::jthread([this](std::stop_token token) { acquire(token); });
 
     return 0;
@@ -122,120 +100,54 @@ int cPacecom::launch_device()
 
 void cPacecom::acquire(std::stop_token token)
 {
-    double setpoint_saved = 0.0;
+    double applied = 0.0;
     while (!token.stop_requested())
     {
-        assert(setpoint > -1.0 );
-        assert(setpoint < 20.0 );
-        assert(setpoint_saved > -1.0 );
-        assert(setpoint_saved < 20.0 );
-
-        if (setpoint != setpoint_saved)
+        const double requested = setpoint.load();
+        if (requested != applied)
         {
-
-            // PACE 6000 react with \r or \n or \r\n
-            // Be carefull to interact with the good end char...
-
-            std::cout << "[*] New set point: " << setpoint <<"\n";
-            std::wstring cmd;
-            cmd = std::format(L"SOUR:PRES {}\r\n", setpoint);
-            device->write(cmd); // Set to value
-            //device->write(L"SOUR:PRES 0\r\n");
-            setpoint_saved = setpoint;  
+            if (device->write(std::format(L"SOUR:PRES {}\r\n", requested)).err_code != 0)
+            {
+                readpoint = invalidPressure;
+                Sleep(100);
+                continue;
+            }
+            applied = requested;
         }
 
-        std::wstring msg;
-        device->write(L":SENS?\r\n"); // Set to value
-        device->read(msg);
-
-        // Valid reading?
-        // ex ":SENS:PRES - 0.0002771\r"
-        //assert(msg.size() > 1 );
-        //assert(msg.size() < 30 );
-
-        if (msg.compare(0, wcslen(L":SENS:PRES"), L":SENS:PRES") == 0)
+        std::wstring response;
+        double pressure = invalidPressure;
+        if (device->write(L":SENS?\r\n").err_code == 0)
         {
-            // extract floating point
-
-            // C style
-            //std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t> converter;
-            //std::string msg_utf8 = converter.to_bytes(msg);
-            //char temp_buff[512] = "";
-            //strncpy(temp_buff, msg_utf8.c_str(), msg_utf8.size());
-            //int pos = 10;
-            //int i = 0;
-            //while (temp_buff[pos + i] != '\r')
-            //{
-            //    temp_buff[i] = temp_buff[pos + i];
-            //    i++;
-            //}
-            //temp_buff[i] = '\0';
-            //readpoint = atof(temp_buff);
-            // C style end
-
-            // C++ style
-            std::wstring wValue = msg.substr(wcslen(L":SENS:PRES"));
-
-            //assert(wValue.length() == 0 );
-            //assert(wValue.length() < 20 );
-
-            std::string utf8 = ConvertWideToUtf8(wValue);
-            char* p = nullptr;
-            readpoint = strtod(utf8.c_str(), &p);
-
-            //if (p[0] == '\r')
-                //std::cout << "[OK] CR terminated.\n";
-
-            //if (p[0] == '\n')
-                //std::cout << "[OK] LF terminated.\n";
-
-            if (p == utf8.c_str())
-            {
-                std::cout << "[NAN] packet corrupted.\n";
-                readpoint = setpoint;
-                //readpoint = NAN;
-            }    
-            else if (readpoint > 20)
-            {
-                std::cout << "[>20] packet corrupted.\n";
-                assert(false);
-                readpoint = 0;
-            }
-            else if (readpoint < -1)
-            {
-                std::cout << "[<-1] packet corrupted.\n";
-                assert(false);
-                readpoint = 0;
-            }
-                
-            //readpoint = std::stof(wValue);
-
-
-            //assert(readpoint > -1.0);
-            //assert(readpoint < 20.0);
-
-            // C++ style end
-            
-            //std::cout << "[*] read pressure: " << readpoint << " bar\n";
-            Sleep(100);
-
-            // skip end loop
-            continue; 
+            const auto status = device->read(response).err_code;
+            if (status == VI_SUCCESS || status == VI_SUCCESS_TERM_CHAR)
+                pressure = ParsePressure(response);
         }
-       
-        // if reading issue -> assuming readpoint is the setpoint
-        
-        std::cout << "[*] setpoint is " << setpoint << "and setpoint_saved is " << setpoint_saved << "\n";
-        readpoint = setpoint;
-        Sleep(500);
+        readpoint = pressure;
+        Sleep(100);
     }
 }
 
 DATAS cPacecom::read()
 {
-    result.buffer[0] = readpoint;
-    result.buffer_size = 1;
+    DATAS result;
+    const double pressure = readpoint.load();
+    if (std::isfinite(pressure))
+    {
+        result.buffer[0] = pressure;
+        result.buffer_size = 1;
+    }
+    return result;
+}
 
+CHUNKS cPacecom::read_multiple()
+{
+    // The pressure controller provides a single reading per update.
+    const auto sample = read();
+    if (!sample.buffer_size)
+        return {};
+    CHUNKS result(1);
+    result[0].fill(sample.buffer[0]);
     return result;
 }
 
@@ -258,17 +170,22 @@ void cPacecom::set_device_name(std::string name)
 }
 
 void cPacecom::stop_device() {
-    if (!acquireloop.joinable())
+    if (!device)
         return;
 
-    acquireloop.request_stop();
-    acquireloop.join();
+    if (acquireloop.joinable())
+    {
+        acquireloop.request_stop();
+        acquireloop.join();
+    }
+    readpoint = invalidPressure;
 
     device->write(L"SOUR:PRES 0\r\n"); // Set to value
     Sleep(3000);
     device->write(L":OUTP 0\r\n"); // Set to value
     device->write(L"LOC\r\n"); // Set to value
     device->close();
+    device.reset();
 }
 
 cPacecom::~cPacecom() { std::cout << "cPacesim dtor...\n"; };

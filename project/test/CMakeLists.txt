@@ -34,4 +34,7 @@ enable_testing()
 add_executable(sample_row_test SampleRowTest.cpp)
 add_test(NAME sample_row COMMAND sample_row_test)
 
+add_executable(acquisition_test AcquisitionTest.cpp ../app/cycles_controler/cCycle.cpp)
+add_test(NAME acquisition COMMAND acquisition_test)
+
 message("[*] ${PROJECT_NAME} built.")

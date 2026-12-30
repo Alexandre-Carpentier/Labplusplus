@@ -100,6 +100,9 @@ extern viVSPrintf_ mviVSPrintf;
 
 // A Visa class is a protocol
 class cVisa : public IProtocol {
+protected:
+	/// Resolve the first matching VISA resource and release the search handle.
+	bool FindFirstResource(ViConstString pattern, std::string& address);
 public:
 	cVisa();
 	err_struct init() override;

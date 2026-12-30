@@ -326,7 +326,7 @@ void cPlot::set_signal_name(std::string signame, int position)
 	plot->SetSignalLabel(signame.c_str(), index);
 }
 
-void cPlot::start_graph(LOGTYPE ReccordingType, int SignalNumber, std::string opt_header)
+bool cPlot::start_graph(LOGTYPE ReccordingType, int SignalNumber, std::string opt_header)
 {
 	if (plot->GetGraphState() == FALSE)
 	{
@@ -335,7 +335,7 @@ void cPlot::start_graph(LOGTYPE ReccordingType, int SignalNumber, std::string op
 			if (plot->SetSignalCount(SignalNumber) == FALSE)
 			{
 				std::cout << "[!] Start graph is canceled, imposible to set signals\n";
-				return;
+				return false;
 			}
 		}
 
@@ -348,27 +348,22 @@ void cPlot::start_graph(LOGTYPE ReccordingType, int SignalNumber, std::string op
 		if (!logger.set(ReccordingType, ansi_filename))
 		{
 			std::cout << "[!] Fail to configure log file\n";
-			return;
+			return false;
 		}
 
 		if (!logger.create())
 		{
 			std::cout << "[!] Fail to create log file\n";
-			return;
+			return false;
 		}
 
 		tick.start_tick();
 
-		if (opt_header.size() > 0)
-		{
-			logger.add_header(opt_header);
-			plot->StartGraph(opt_header.c_str());
-		}
-		else
-		{
-			plot->StartGraph(nullptr);
-		}		
+		if (!opt_header.empty() && !logger.add_header(opt_header))
+			return false;
+		return plot->StartGraph(opt_header.empty() ? nullptr : opt_header.c_str());
 	}
+	return false;
 }
 
 void cPlot::stop_graph()

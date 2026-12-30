@@ -11,6 +11,8 @@
 #include <format>
 #include <cassert>
 #include <thread>
+#include <atomic>
+#include <limits>
 
 #include "cVisa.h"
 #include "cVisatcp.h"
@@ -26,8 +28,9 @@
 class cPacecom : public cMeasurement {
 private:
 	CURRENT_DEVICE_CONFIG_STRUCT config_struct_;
-	double current_fake_value = 42.0;
-	DATAS result;
+	static constexpr double invalidPressure = std::numeric_limits<double>::quiet_NaN();
+	std::atomic<double> readpoint{invalidPressure};
+	std::atomic<double> setpoint{0.0};
 
 	cProtocolFactory factory;
 	std::unique_ptr<IProtocol> device;
@@ -47,6 +50,7 @@ public:
 	int launch_device() override;
 
 	DATAS read() override;
+	CHUNKS read_multiple() override;
 	void set(double* value, size_t length) override;
 
 	void set_configuration_struct(CURRENT_DEVICE_CONFIG_STRUCT *config_struct)override;

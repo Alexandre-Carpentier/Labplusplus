@@ -66,6 +66,8 @@ public:
 
 	void set_total_loop_number(int count);
 	
+	/// Return the duration of all configured loops, including jumps, in seconds.
+	double EstimatedDuration();
 	void reset_jump_counters();
 
 public:

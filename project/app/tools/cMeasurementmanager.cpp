@@ -6,6 +6,7 @@
 // Licence:     LGPL-2.1-or-later
 /////////////////////////////////////////////////////////////////////////////
 #include "cMeasurementmanager.h"
+#include "LaunchDevices.h"
 #include "cMeasurementControler.h"
 
 cMeasurementmanager* cMeasurementmanager::getInstance()
@@ -79,13 +80,9 @@ void cMeasurementmanager::destroy_measurement_pool()
 	m_meas_pool.clear();
 }
 
-void cMeasurementmanager::start_all_devices()
+bool cMeasurementmanager::start_all_devices()
 {
-	for (auto meas : m_meas_pool)
-	{
-		std::cout << "[*] Starting: " << meas->device_name() << "\n";
-		meas->start_device();
-	}
+	return LaunchDevices(m_meas_pool);
 }
 
 void cMeasurementmanager::stop_all_devices()

@@ -60,7 +60,7 @@ private:
 	int displayedStep = -1;
 	int displayedLoop = -1;
 	void OnUiTimer(wxTimerEvent& event);
-	void FinishAcquisition(bool interactive);
+	void FinishAcquisition();
 	
 public:
 	std::shared_ptr<cCycleControler> cycle_controler;

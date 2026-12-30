@@ -216,8 +216,7 @@ bool cLog::create()
 		return false;
 	}
 
-	pimpl->create();
-	return true;
+	return pimpl->create();
 }
 
 bool cLog::add_header(std::string str)
@@ -228,8 +227,7 @@ bool cLog::add_header(std::string str)
 		return false;
 	}
 
-	pimpl->add_header(str);
-	return true;
+	return pimpl->add_header(str);
 }
 
 bool cLog::add_value(std::string value)

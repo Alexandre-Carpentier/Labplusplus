@@ -2,6 +2,8 @@
 #include "cMeasurementControler.h"
 #include "cCycleControler.h"
 #include "cFooter.h"
+#include "cPlot.h"
+#include "cTable.h"
 #include <iostream>
 #include <Windows.h>
 
@@ -30,19 +32,10 @@ void cObjectmanager::kill()
         m_footer_ = nullptr;
     }
 
-    if (m_plot_)
-    {
-        std::cout << "  - deleting m_plot_\n";
-        // [!] Uncomment when ready: delete m_plot_;
-        // m_plot_ = nullptr;
-    }
-
-    if (m_table_)
-    {
-        std::cout << "  - deleting m_table_\n";
-        // [!] Uncomment when ready: delete m_table_;
-        // m_table_ = nullptr;
-    }
+    delete m_plot_;
+    m_plot_ = nullptr;
+    delete m_table_;
+    m_table_ = nullptr;
 
     if (m_config_)
     {

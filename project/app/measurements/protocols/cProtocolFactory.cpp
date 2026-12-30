@@ -18,7 +18,8 @@ std::unique_ptr<IProtocol> cProtocolFactory::make(PROTOCOLENUM type, std::wstrin
 			std::wcout << L"No device adress supplied, trying to find first\n";
 			protocol_obj = std::make_unique<cUsb>();
 		}
-		protocol_obj = std::make_unique<cUsb>(addr);
+		else
+			protocol_obj = std::make_unique<cUsb>(addr);
 	}
 	if (type == PROTOCOLENUM::COM)
 	{
@@ -27,7 +28,8 @@ std::unique_ptr<IProtocol> cProtocolFactory::make(PROTOCOLENUM type, std::wstrin
 			std::wcout << L"No device adress supplied, trying to find first\n";
 			protocol_obj = std::make_unique<cCom>();
 		}
-		protocol_obj = std::make_unique<cCom>(addr);
+		else
+			protocol_obj = std::make_unique<cCom>(addr);
 	}
 	if (type == PROTOCOLENUM::VISASERIAL)
 	{
@@ -36,7 +38,8 @@ std::unique_ptr<IProtocol> cProtocolFactory::make(PROTOCOLENUM type, std::wstrin
 			std::wcout << L"No device adress supplied, trying to find first\n";
 			protocol_obj = std::make_unique<cSerial>();
 		}
-		protocol_obj = std::make_unique<cSerial>(addr);
+		else
+			protocol_obj = std::make_unique<cSerial>(addr);
 	}
 	if (type == PROTOCOLENUM::VISAUSB)
 	{
@@ -45,7 +48,8 @@ std::unique_ptr<IProtocol> cProtocolFactory::make(PROTOCOLENUM type, std::wstrin
 			std::wcout << L"No device adress supplied, trying to find first\n";
 			protocol_obj = std::make_unique<cVisausb>();
 		}
-		protocol_obj = std::make_unique<cVisausb>(addr);
+		else
+			protocol_obj = std::make_unique<cVisausb>(addr);
 	}
 	if (type == PROTOCOLENUM::VISATCP)
 	{
@@ -54,7 +58,8 @@ std::unique_ptr<IProtocol> cProtocolFactory::make(PROTOCOLENUM type, std::wstrin
 			std::wcout << L"No device adress supplied, trying to find first\n";
 			protocol_obj = std::make_unique<cTcp>();
 		}
-		protocol_obj = std::make_unique<cTcp>(addr);
+		else
+			protocol_obj = std::make_unique<cTcp>(addr);
 	}
 	return std::move(protocol_obj);
 }

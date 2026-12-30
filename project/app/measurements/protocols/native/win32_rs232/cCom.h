@@ -20,6 +20,9 @@ class cCom : public IProtocol {
 public:
 	cCom();
 	cCom(std::wstring addr);
+	~cCom() override;
+	cCom(const cCom&) = delete;
+	cCom& operator=(const cCom&) = delete;
 	virtual err_struct init();
 	err_struct write(std::wstring scpi);
 	err_struct read(std::wstring& scpi);
@@ -28,8 +31,8 @@ public:
 	err_struct last_error;
 
 private:
-	HANDLE hCom;
-	DCB dcbSerialParams;
+	HANDLE hCom = INVALID_HANDLE_VALUE;
+	DCB dcbSerialParams{};
 
 	std::string instrument_name;
 };

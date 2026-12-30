@@ -19,7 +19,7 @@ bool tsv::add_header(std::string str)
 {
 	m_file << str << '\n';
 	std::cout << "[*] Writing header: " << str << " in  tsv mode\n";
-	return true;
+	return m_file.flush().good();
 }
 
 bool tsv::add_value(std::string value)

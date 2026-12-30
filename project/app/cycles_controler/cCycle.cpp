@@ -7,6 +7,8 @@
 /////////////////////////////////////////////////////////////////////////////
 
 #include "cCycle.h"
+#include <algorithm>
+#include <limits>
 
 	cCycle::cCycle()
 	{
@@ -123,6 +125,60 @@
 		assert(cycle != nullptr);
 		const std::lock_guard<std::mutex> lock(step_mutex);
 		cycle->total_loop = count;
+	}
+
+	double cCycle::EstimatedDuration()
+	{
+		std::lock_guard lock(step_mutex);
+		const auto& steps = cycle->step_table;
+		const size_t size = steps.size();
+		std::vector<int> remaining;
+		for (const auto& step : steps)
+			remaining.push_back(step.jumpto > 0 && static_cast<size_t>(step.jumpto) <= size
+				? (std::max)(0, step.jumpcount_initial) : 0);
+
+		// Track the path until a jump expires or a row repeats. A repeated path
+		// can be counted in bulk until its first jump runs out.
+		std::vector<size_t> seen(size, size), path;
+		double seconds = 0;
+		size_t row = 0;
+		while (row < size)
+		{
+			if (seen[row] != size)
+			{
+				int repeats = (std::numeric_limits<int>::max)();
+				for (size_t i = seen[row]; i < path.size(); ++i)
+					if (remaining[path[i]] > 0)
+						repeats = (std::min)(repeats, remaining[path[i]]);
+
+				for (size_t i = seen[row]; i < path.size(); ++i)
+				{
+					const auto index = path[i];
+					seconds += (std::max)(0.0, steps[index].duration) * repeats;
+					if (remaining[index] > 0)
+						remaining[index] -= repeats;
+				}
+				path.clear();
+				std::fill(seen.begin(), seen.end(), size);
+				continue;
+			}
+
+			seen[row] = path.size();
+			path.push_back(row);
+			seconds += (std::max)(0.0, steps[row].duration);
+			if (remaining[row] == 0)
+			{
+				++row;
+				continue;
+			}
+			if (--remaining[row] == 0)
+			{
+				path.clear();
+				std::fill(seen.begin(), seen.end(), size);
+			}
+			row = steps[row].jumpto - 1;
+		}
+		return seconds * (1.0 + cycle->total_loop.load());
 	}
 
 	void cCycle::reset_jump_counters()

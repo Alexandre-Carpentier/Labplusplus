@@ -54,24 +54,52 @@ int cSupplyusb::launch_device()
     //device = factory.make(PROTOCOLENUM::VISASERIAL, L"ASRL*::INSTR");
     device = factory.make(PROTOCOLENUM::VISAUSB, config_struct_.device_addr.ToStdWstring());
 
-    // TODO: test device not null
+    if (!device)
+        return -1;
 
     err = device->init();
 
     if (err.err_code != 0)
     {
         MessageBox(GetFocus(), L"Failed to launch cSupplyusb at init()", L"FAIL", S_OK);
+        device->close();
+        device.reset();
         return -1;
     }
     // Reset the device and configure default settings
-    device->write(L"*RST\n");
-    device->write(L":TRAC:CLE\n"); // Clear buffer
-    device->write(L":SENS:FUNC \"CONC\"\n"); // Set I+V mode
+    if (device->write(L"*RST\n").err_code != 0)
+    {
+        device->close();
+        device.reset();
+        return -1;
+    }
+    if (device->write(L":TRAC:CLE\n").err_code != 0)
+    {
+        device->close();
+        device.reset();
+        return -1;
+    }
+    if (device->write(L":SENS:FUNC \"CONC\"\n").err_code != 0)
+    {
+        device->close();
+        device.reset();
+        return -1;
+    }
 
     //device->write(L"CURR 0.1\n"); // limit current to 100mA
     //device->write(L":VOLTage:LIMit 10\n"); // limit voltage to 10V
-    device->write(L":VOLT 0\n"); // set output to 0V
-    device->write(L":OUTP ON\n"); // output enable
+    if (device->write(L":VOLT 0\n").err_code != 0)
+    {
+        device->close();
+        device.reset();
+        return -1;
+    }
+    if (device->write(L":OUTP ON\n").err_code != 0)
+    {
+        device->close();
+        device.reset();
+        return -1;
+    }
 
     // acquizition loop
     acquireloop = std::jthread([this](std::stop_token token) { acquire(token); });
@@ -164,11 +192,14 @@ void cSupplyusb::set_device_name(std::string name)
 }
 
 void cSupplyusb::stop_device() {
-    if (!acquireloop.joinable())
+    if (!device)
         return;
 
-    acquireloop.request_stop();
-    acquireloop.join();
+    if (acquireloop.joinable())
+    {
+        acquireloop.request_stop();
+        acquireloop.join();
+    }
 
     device->write(L":VOLT 0\n"); 
     Sleep(500);
@@ -176,6 +207,7 @@ void cSupplyusb::stop_device() {
     Sleep(500);
     //device->write(L"LOC\r\n"); 
     device->close();
+    device.reset();
 }
 
 cSupplyusb::~cSupplyusb() { std::cout << "cSupplyusb dtor...\n"; };

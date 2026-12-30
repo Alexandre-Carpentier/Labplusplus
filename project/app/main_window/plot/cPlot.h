@@ -92,7 +92,8 @@ public:
 	void set_signal_filter_threshold(float intensity, int position);
 	void set_signal_name(std::string signame, int position);  // change the signal name in the WinGraph module
 	void show_all_signals(bool isDisplayed);
-	void start_graph(LOGTYPE ReccordingType, int SignalNumber, std::string opt_header);
+	/// Return true only after both logger and graph are ready.
+	bool start_graph(LOGTYPE ReccordingType, int SignalNumber, std::string opt_header);
 	void stop_graph();
 	/// Copy the acquisition time before handing the point to the UI.
 	void QueuePoint(std::vector<double> values);

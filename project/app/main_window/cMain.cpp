@@ -426,6 +426,8 @@ cMain::~cMain()
 	////////////////////////////////////////////////////////////////////////////////
 	std::cout << "cObjectmanager->getInstance()\n";
 	cObjectmanager* manager = manager->getInstance();
+	m_graphrender.reset();
+	m_statrender.reset();
 	manager->kill();
 
 	if (this->GetHWND())
@@ -674,16 +676,6 @@ void cMain::exitButtonClicked(wxCommandEvent& evt)
 	INT iResult = MessageBoxIndirect(&mbp);//MessageBoxIndirect(GetFocus(), L"Are you sure to Exit ?", L"Quit ? ", MB_ICONQUESTION | MB_YESNO  | MB_SYSTEMMODAL);
 	if (iResult == IDYES)
 	{
-		// TODO: Check if measurements are running and close it properly
-		// TODO: Save current table config	
-
-		// Send click on STOP btn
-		bool on = m_plot->get_graph_state();
-		if (on)
-		{
-			wxCommandEvent evt = wxCommandEvent(wxEVT_COMMAND_BUTTON_CLICKED, IDC_STARTBTN);
-			wxPostEvent(this, evt);
-		}
 		m_graphrender->Stop();
 		m_statrender->Stop();
 		cMain::Close();

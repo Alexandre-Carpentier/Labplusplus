@@ -56,12 +56,12 @@ void cDeviceMonitor::Notify()
 		// Create the proper implementation of cProtocol with a factory method
 		std::unique_ptr<IProtocol> device = factory.make(PROTOCOLENUM::VISASERIAL, comaddr.c_str());
 
-		cCom* device2 = new cCom;
-
-		device2->init();
-
 		std::wstring instr_name = L"";
-		device->init();
+		if (device->init().err_code != 0)
+		{
+			device->close();
+			continue;
+		}
 		//device->write(L"*CLS\n");
 		//device->write(L"*RST\n");
 		device->write(L"*IDN?\n");
@@ -118,9 +118,10 @@ void cDeviceMonitor::Notify()
 		std::unique_ptr<IProtocol> device = factory.make(PROTOCOLENUM::VISAUSB, usbaddr.c_str());
 
 		std::wstring instr_name = L"";
-		if (device->init().err_code < 0) 
-		{ 
-			continue; 
+		if (device->init().err_code < 0)
+		{
+			device->close();
+			continue;
 		}
 		device->write(L"*IDN?\n");
 		device->read(instr_name);

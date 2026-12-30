@@ -54,17 +54,30 @@ int cSupplyrsusb::launch_device()
     //device = factory.make(PROTOCOLENUM::VISASERIAL, L"ASRL*::INSTR");
     device = factory.make(PROTOCOLENUM::VISASERIAL, config_struct_.device_addr.ToStdWstring());
 
-    // TODO: test device not null
+    if (!device)
+        return -1;
 
     err = device->init();
 
     if (err.err_code != 0)
     {
         MessageBox(GetFocus(), L"Failed to launch cSupplyrsusb at init()", L"FAIL", S_OK);
+        device->close();
+        device.reset();
         return -1;
     }
-    device->write(L":VSET:1:0\n"); // set output to 0V
-    device->write(L":OUT1\n"); // output enable
+    if (device->write(L":VSET:1:0\n").err_code != 0)
+    {
+        device->close();
+        device.reset();
+        return -1;
+    }
+    if (device->write(L":OUT1\n").err_code != 0)
+    {
+        device->close();
+        device.reset();
+        return -1;
+    }
 
     // acquizition loop
     acquireloop = std::jthread([this](std::stop_token token) { acquire(token); });
@@ -141,11 +154,14 @@ void cSupplyrsusb::set_device_name(std::string name)
 }
 
 void cSupplyrsusb::stop_device() {
-    if (!acquireloop.joinable())
+    if (!device)
         return;
 
-    acquireloop.request_stop();
-    acquireloop.join();
+    if (acquireloop.joinable())
+    {
+        acquireloop.request_stop();
+        acquireloop.join();
+    }
 
     device->write(L"VSET1:0\n");
     Sleep(500);
@@ -153,6 +169,7 @@ void cSupplyrsusb::stop_device() {
     Sleep(500);
     //device->write(L"LOC\r\n"); 
     device->close();
+    device.reset();
 }
 
 cSupplyrsusb::~cSupplyrsusb() { std::cout << "cSupplyrsusb dtor...\n"; };
