@@ -9,8 +9,6 @@
 #include "cMeasurement.h"
 #include <string>
 
-static double readpoint[3]{ 0.0 };
-static double setpoint = 0.0;
 
 cSupplyrsusb::cSupplyrsusb()
 {
@@ -54,19 +52,21 @@ int cSupplyrsusb::launch_device()
     //device = factory.make(PROTOCOLENUM::VISASERIAL, L"ASRL*::INSTR");
     device = factory.make(PROTOCOLENUM::VISASERIAL, config_struct_.device_addr.ToStdWstring());
 
-    // TODO: test device not null
+    if (!device)
+        return -1;
 
-    err = device->init();
-
-    if (err.err_code != 0)
+    if (device->init().err_code != 0)
     {
         MessageBox(GetFocus(), L"Failed to launch cSupplyrsusb at init()", L"FAIL", S_OK);
         return -1;
     }
-    device->write(L":VSET:1:0\n"); // set output to 0V
-    device->write(L":OUT1\n"); // output enable
+    connected = true;
+    for (const auto* command : {L":VSET:1:0\n", L":OUT1\n"})
+    {
+        if (device->write(command).err_code != 0)
+            return -1;
+    }
 
-    // acquizition loop
     acquireloop = std::jthread([this](std::stop_token token) { acquire(token); });
 
     return 0;
@@ -77,20 +77,21 @@ void cSupplyrsusb::acquire(std::stop_token token)
     double setpoint_saved = 0.0;
     while (!token.stop_requested())
     {
-        assert(setpoint >= 0.0);
-        assert(setpoint <= 70.0);
+        const double requested = setpoint.load();
+        assert(requested >= 0.0);
+        assert(requested <= 70.0);
         assert(setpoint_saved >= 0.0);
         assert(setpoint_saved <= 70.0);
 
-        if (setpoint != setpoint_saved)
+        if (requested != setpoint_saved)
         {
-            std::cout << "[*] New set point: " << setpoint << "\n";
+            std::cout << "[*] New set point: " << requested << "\n";
             std::wstring cmd;
 
-            cmd = std::format(L"VSET1:{}\n", setpoint);
+            cmd = std::format(L"VSET1:{}\n", requested);
             device->write(cmd); // Set to value
             //device->write(L"SOUR:PRES 0\r\n");
-            setpoint_saved = setpoint;
+            setpoint_saved = requested;
             Sleep(100);
         }
 
@@ -98,23 +99,21 @@ void cSupplyrsusb::acquire(std::stop_token token)
         //device->write(L":MEAS:VOLT? 32,5\n"); // Set to value
         device->write(L"VSET1?\n"); // Set to value
         device->read(msg);
-        std::string utf8 = ConvertWideToUtf8(msg);
-
-        char* p = nullptr;
-        readpoint[0] = strtod(utf8.c_str(), &p);
-        std::cout << readpoint[0] << "\n";
-        assert(readpoint[0] > -70.0);
-        assert(readpoint[0] < 70.0);
-
-        // if reading issue -> assuming readpoint is the setpoint
-        //std::cout << "[*] setpoint is " << setpoint << "and setpoint_saved is " << setpoint_saved << "\n";
-        //readpoint = setpoint;
+        const auto response = ConvertWideToUtf8(msg);
+        char* end = nullptr;
+        const double first = std::strtod(response.c_str(), &end);
+        if (end != response.c_str())
+        {
+            std::scoped_lock lock(readingMutex);
+            readpoint[0] = first;
+        }
         Sleep(500);
     }
 }
 
 DATAS cSupplyrsusb::read()
 {
+    std::scoped_lock lock(readingMutex);
     result.buffer[0] = readpoint[0];
     result.buffer[1] = -1;
     result.buffer_size = 2;
@@ -141,11 +140,14 @@ void cSupplyrsusb::set_device_name(std::string name)
 }
 
 void cSupplyrsusb::stop_device() {
-    if (!acquireloop.joinable())
+    if (acquireloop.joinable())
+    {
+        acquireloop.request_stop();
+        acquireloop.join();
+    }
+    if (!connected)
         return;
-
-    acquireloop.request_stop();
-    acquireloop.join();
+    connected = false;
 
     device->write(L"VSET1:0\n");
     Sleep(500);

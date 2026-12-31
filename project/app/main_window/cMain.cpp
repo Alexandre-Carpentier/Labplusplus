@@ -6,6 +6,7 @@
 // Licence:     LGPL-2.1-or-later
 /////////////////////////////////////////////////////////////////////////////
 
+
 #include "cMain.h"
 #include <wx/wx.h>
 #include <wx/frame.h>
@@ -320,7 +321,7 @@ cMain::cMain() : wxFrame(nullptr, wxID_ANY, "Labplusplus - Alexandre CARPENTIER 
 	// CONFIG WND
 	////////////////////////////////////////////////////////////////////////////////
 
-	m_config = new cConfig(this, devmon, &signal_table);
+	m_config = new cConfig(this, devmon, &signal_table, LABPLUSPLUS_LEGACY_DEVICES == 0);
 	manager->set_config(m_config);
 	config_leftpanel = m_config->Getleftpan();
 	config_rightpanel = m_config->Getrightpan();

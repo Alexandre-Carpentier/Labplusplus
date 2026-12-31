@@ -66,7 +66,7 @@ void cMeasurementControler::poll(std::stop_token st)
 {
 	auto* object_manager = cObjectmanager::getInstance();
 	auto* meas_manager = cMeasurementmanager::getInstance();
-	auto meas_pool = meas_manager->get_measurement_pool();
+	const auto& meas_pool = devices;
 	cTick m_tick;
 	m_tick.start_tick();
 
@@ -109,6 +109,12 @@ void cMeasurementControler::poll(std::stop_token st)
 
 void cMeasurementControler::start()
 {
+	Start(cMeasurementmanager::getInstance()->get_measurement_pool());
+}
+
+void cMeasurementControler::Start(const std::vector<cMeasurement*>& snapshot)
+{
+	devices = snapshot;
 	std::cout << "[*] cMeasurementcontroler->starting called\n";
 
 	measurement_controler_thread = std::jthread([this](std::stop_token st) {

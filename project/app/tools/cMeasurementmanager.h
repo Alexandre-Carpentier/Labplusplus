@@ -21,12 +21,14 @@ private:
 	//friend class cSingleton<cMeasurementmanager>;
 
 	std::shared_ptr<cMeasurementControler> m_meas_controler_;
-	std::vector <cMeasurement*> m_meas_pool;
+	std::vector<std::shared_ptr<cMeasurement>> m_meas_pool;
 	size_t signal_number = 0;
 public:
 	static cMeasurementmanager* getInstance();
 	void set_measurement_controler(std::shared_ptr<cMeasurementControler> m_controler);
 	void set_measurement(cMeasurement* measurement);
+	/// Keep a registered legacy driver alive until acquisition has stopped.
+	std::shared_ptr<cMeasurement> Retain(const cMeasurement* measurement) const;
 
 	std::shared_ptr<cMeasurementControler> get_measurement_controler();
 	std::vector<cMeasurement*> get_measurement_pool();

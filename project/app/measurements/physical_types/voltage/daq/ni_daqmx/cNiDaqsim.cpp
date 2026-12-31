@@ -63,6 +63,7 @@ int cNiDaqsim::launch_device()
 
 DATAS cNiDaqsim::read()
 {
+    result.buffer_size = 0;
     int i = 0;
     for (auto active : config_struct_.channel_enabled)
     {
@@ -81,7 +82,7 @@ void cNiDaqsim::set(double* value, size_t length)
     assert(value != nullptr);
     assert(length>0);
 
-    current_fake_value = value;
+    // Simulated analog inputs have no writable channels.
 }
 
 void cNiDaqsim::stop_device() { std::cout << "cNiDaqsim->stoping...\n"; }

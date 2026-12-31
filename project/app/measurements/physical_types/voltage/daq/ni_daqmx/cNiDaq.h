@@ -28,17 +28,15 @@ class cMeasurement;
 
 class cNiDaq : public cMeasurement {
 private:
-	CURRENT_DEVICE_CONFIG_STRUCT config_struct_;
-
-	TaskHandle analog_taskHandle;
-	TaskHandle digital_taskHandle[MAX_CHAN];
-	int32 DAQret;
-	int sample_number = 2; // Used by read()
-	size_t sample_numbers = 512; // Used by read_multiple();
-	float64 multiple_data[512];
-	DATAS result;
-	CHUNKS result_multiple;
-	std::array<double, MAX_FRAME> arr{}; // temp array for read_multiple
+	CURRENT_DEVICE_CONFIG_STRUCT config_struct_{};
+	TaskHandle analog_taskHandle = nullptr;
+	TaskHandle digital_taskHandle[MAX_CHAN]{};
+	std::vector<double> analogSamples;
+	std::array<double, MAX_CHAN> slopes{};
+	std::array<double, MAX_CHAN> shifts{};
+	std::array<double, MAX_CHAN> digitalSamples{};
+	bool ReadChannels(int samples);
+	double AnalogValue(size_t channel, size_t offset) const;
 public:
 
 	cNiDaq();

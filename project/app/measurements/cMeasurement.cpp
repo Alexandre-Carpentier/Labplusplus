@@ -20,22 +20,16 @@ DATAS cMeasurement::read() {
 	return result_struct; 
 }
 
-CHUNKS cMeasurement::read_multiple() 
-{ 
-	const size_t SIGNAL_NUMBERS = 3;
-	CHUNKS chunks; 
-	std::array<double, MAX_FRAME> frame;
-
-	// Generate signals filled with random data
-	for (size_t num = 0; num < SIGNAL_NUMBERS; ++num)
-	{
-		for (size_t i = 0; i < MAX_FRAME; i++)
-		{
-			frame[i] = 2 + (0.1 * (rand() % 4));
-		}
-		chunks.push_back(frame);
-	}
-	return chunks;
+CHUNKS cMeasurement::read_multiple()
+{
+	// Scalar instruments supply one reading per block. Hold it across the DAQ frame.
+	const auto sample = read();
+	if (sample.buffer_size > MAX_CHAN || sample.buffer_size != chan_count())
+		return {};
+	CHUNKS block(sample.buffer_size);
+	for (size_t channel = 0; channel < sample.buffer_size; ++channel)
+		block[channel].fill(sample.buffer[channel]);
+	return block;
 }
 
 void cMeasurement::set(double* value, size_t length) { std::cout << "[*] Set instrument super class to: " << value << "\n"; };

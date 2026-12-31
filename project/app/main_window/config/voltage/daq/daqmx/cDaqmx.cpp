@@ -238,9 +238,8 @@ void cDaqmx::deserialize(std::string device)
 	deserialize_item(configsaver, "channel_enabled", config.channel_enabled);
 	
 	
-	// If channel was enable, restore it
+	// Restore enabled channels and the last edited channel.
 	assert(label.channel_index <= max_chan_number);
-	auto saved = label.channel_index;
 	
 	label.channel_index = 0;
 	assert(config.channel_enabled.size() <= max_chan_number);
@@ -280,7 +279,9 @@ void cDaqmx::deserialize(std::string device)
 		}
 		label.channel_index++;
 	}
-	label.channel_index = saved;
+	label.channel_index = config.channel_index >= 0 && config.channel_index < label.chan_number
+		? config.channel_index : 0;
+	config.channel_index = label.channel_index;
 	DoChannelUpdate(config.channel_enabled.at(label.channel_index));
 	label.channel_enabled = config.channel_enabled;
 
@@ -1223,9 +1224,7 @@ void cDaqmx::save_current_device_config(int channel_index)
 		config.device_enabled = true;
 	}
 
-	// Device name
-	//int iSelection = addr_ctrl->GetCurrentSelection();
-	//config.device_name = label.device_name[iSelection];
+	config.channel_index = channel_index;
 	config.device_name = addr_ctrl->GetValue();
 
 	return;
@@ -1590,18 +1589,10 @@ void cDaqmx::OnDaqEnableBtn(wxCommandEvent& evt)
 
 			constexpr size_t bufferSize = 1000;
 			char buffer[bufferSize] = {};
-			ZeroMemory(buffer, bufferSize);
-			if (mDAQmxGetSysDevNames(buffer, bufferSize) != 0)
-			{
-				MessageBox(GetFocus(), L"[!] Warning", L"DAQmxGetSysDevNames() failed to resolve devices.\n", S_OK | MB_ICONERROR);
-				evt.Skip();
-				return;
-			}
-
-			if (strcmp(buffer, "") == 0)
-			{
-				MessageBox(GetFocus(), L"Warning\n\n Connect a DAQ", L"There is no DAQ connected to your computer.", S_OK | MB_ICONINFORMATION);
-			}
+			// A missing NI runtime still permits editing and simulated acquisition.
+			if (!mDAQmxGetSysDevNames || !mDAQmxGetDevSerialNum ||
+				mDAQmxGetSysDevNames(buffer, bufferSize) != 0)
+				buffer[0] = '\0';
 			// Global to device
 
 			std::string s(buffer);
@@ -1617,7 +1608,8 @@ void cDaqmx::OnDaqEnableBtn(wxCommandEvent& evt)
 				names.push_back(token);
 			}
 
-			names.push_back(s.substr(pos_start));
+			if (pos_start < s.size())
+				names.push_back(s.substr(pos_start));
 
 			s.clear();
 
@@ -1737,6 +1729,15 @@ void cDaqmx::OnDaqEnableBtn(wxCommandEvent& evt)
 				}
 			}
 
+			if (channels.size() > max_chan_number)
+			{
+				channels.resize(max_chan_number);
+				config.channel_mode.resize(max_chan_number);
+				config.channel_permision.resize(max_chan_number);
+				label.channel_mode.resize(max_chan_number);
+				label.channel_permision.resize(max_chan_number);
+			}
+
 			if (channels.size() == 0)
 			{
 				// create fake simulated channels
@@ -1834,7 +1835,7 @@ void cDaqmx::OnDaqEnableBtn(wxCommandEvent& evt)
 			if (first_measurable_device < 0)
 			{
 				std::cout << "[!] Warning", L"No module available to take measurement are connected.\n";
-				addr_ctrl->SetSelection(first_measurable_device + 2); // When failed "Simulated" are at pos 1
+				addr_ctrl->SetStringSelection("Simulated");
 
 			}
 			else
@@ -1874,6 +1875,13 @@ void cDaqmx::OnDaqEnableBtn(wxCommandEvent& evt)
 		else
 		{
 			// If DAQ = OFF
+			cMeasurementmanager::getInstance()->DestroySubsystem(m_daq_);
+			signal_table_->slot_remove_range(DAQ_INSTR);
+			if (m_table_)
+				for (int index = 0; index < max_chan_number; ++index)
+					m_table_->disable_device_col(std::format("NI-DAQ_{}(Volt)", index));
+			if (auto* plot = cObjectmanager::getInstance()->get_plot())
+				plot->update_gui();
 
 			// Enable/disable controls
 			if (checkchan->GetLabel().compare("OFF"))
@@ -1976,6 +1984,13 @@ wxArrayString cDaqmx::LoadScalePresetArray(wxString filename)
 
 void cDaqmx::OnDaqAddrSelBtn(wxCommandEvent& evt)
 {
+	if (sessionManaged)
+	{
+		save_current_device_config(label.channel_index);
+		evt.Skip();
+		return;
+	}
+
 	meas_manager = cMeasurementmanager::getInstance();
 	meas_manager->DestroySubsystem(m_daq_);
 
@@ -2333,7 +2348,7 @@ void cDaqmx::OnDaqDigitalChanTypeModified(wxCommandEvent& evt)
 	// Display in cTable
 	if (label.channel_permision.at(label.channel_index) == CHANWRITE)
 	{
-		UpdateChannelTable(true);
+		UpdateChannelTable(label.channel_enabled.at(label.channel_index));
 	}
 	else
 	{
@@ -2364,7 +2379,8 @@ void cDaqmx::OnDaqChanTypeModified(wxCommandEvent& evt)
 
 	// Check if it is comapatible with current DAQ
 	int32 meas_types[64]; memset(meas_types, 0, sizeof(meas_types)); // officially 29 different type is supported put 64 to be sure there is enought space for further NI API updates
-	if (0 != mDAQmxGetDevAISupportedMeasTypes(config.device_name.c_str(), meas_types, sizeof(meas_types)))
+	if (config.device_name != "Simulated" && (!mDAQmxGetDevAISupportedMeasTypes ||
+		mDAQmxGetDevAISupportedMeasTypes(config.device_name.c_str(), meas_types, std::size(meas_types)) != 0))
 	{
 		MessageBox(0, L"Fail to check supported types.", L"DAQmxGetDevAISupportedMeasTypes Failure", 0);
 		return;
@@ -2419,7 +2435,7 @@ void cDaqmx::OnDaqChanTypeModified(wxCommandEvent& evt)
 		}
 	}
 
-	if (!bFound)
+	if (!bFound && config.device_name != "Simulated")
 	{
 		MessageBox(0, L"Be carefull your DAQ system doesn't support this type.", L"DAQmxGetDevAISupportedMeasTypes Warnings", 0);
 	}
@@ -2588,9 +2604,9 @@ void cDaqmx::UpdateChannelSig(bool isDisplayed)
 		wxString chan_physical_name = chan_addr_ctrl->GetValue();
 		wxString chan_physical_unit = meas_type_ctrl->GetValue();
 
-		//m_plot->add_chan_to_gui(chan_name_str.ToStdString(), chan_physical_name.ToStdString(), chan_physical_unit.ToStdString(), wxColor(COLORS[label.channel_index][0] * 255, COLORS[label.channel_index][1] * 255, COLORS[label.channel_index][2] * 255), label.channel_index);
+		//m_plot->add_chan_to_gui(chan_name_str.ToStdString(), chan_physical_name.ToStdString(), chan_physical_unit.ToStdString(), wxColor(COLORS[label.channel_index % std::size(COLORS)][0] * 255, COLORS[label.channel_index % std::size(COLORS)][1] * 255, COLORS[label.channel_index % std::size(COLORS)][2] * 255), label.channel_index);
 		std::cout << "cSignalTable->getInstance()\n";
-		if (!signal_table_->sig_add(label.channel_index, MEAS_TYPE::DAQ_INSTR, config.channel_name[label.channel_index], config.channel_physical_name[label.channel_index].ToStdString(), config.channel_physical_unit[label.channel_index].ToStdString(), wxColor(COLORS[label.channel_index][0] * 255, COLORS[label.channel_index][1] * 255, COLORS[label.channel_index][2] * 255)))
+		if (!signal_table_->sig_add(label.channel_index, MEAS_TYPE::DAQ_INSTR, config.channel_name[label.channel_index], config.channel_physical_name[label.channel_index].ToStdString(), config.channel_physical_unit[label.channel_index].ToStdString(), wxColor(COLORS[label.channel_index % std::size(COLORS)][0] * 255, COLORS[label.channel_index % std::size(COLORS)][1] * 255, COLORS[label.channel_index % std::size(COLORS)][2] * 255)))
 		{
 			MessageBox(nullptr, L"Critical error at sig_add in cSignalTable, cannot add the signal.", L"[!] Critical failure.", S_OK);
 		}
@@ -2605,38 +2621,20 @@ void cDaqmx::UpdateChannelSig(bool isDisplayed)
 
 void cDaqmx::AddControlColomnTable(bool isDisplayed)
 {
-	if (label.channel_permision.at(label.channel_index) == CHANWRITE)
-	{
-		if (digitaltype->GetValue().compare("Output") == 0)
-		{
-			UpdateChannelTable(isDisplayed);
-		}
-	}
+	const auto index = label.channel_index;
+	if (index < config.channel_mode.size() && config.channel_mode[index] == CHANDIGITAL)
+		UpdateChannelTable(isDisplayed && config.digital_channel_type[index] == "Output");
 }
 
 void cDaqmx::UpdateChannelTable(bool isDisplayed)
 {
-	assert(m_table_ != nullptr);
-	if (m_table_)
-	{
-		// ex: NI-DAQ_0(Volt)
-		//if (label.channel_permision.at(label.channel_index) == CHANWRITE) // If channel is a controler
-		//{
-			std::string col_name = std::format("NI-DAQ_{}(Volt)", label.channel_index);
-			std::cout << "[*] Enabling/Didabling controler in cTable colomn at: \"" << col_name << "\"\n";
-
-			if (isDisplayed == true)
-			{
-				m_table_->enable_device_col(col_name);
-			}
-			else if (isDisplayed == false)
-			{
-				m_table_->disable_device_col(col_name);
-			}
-		//}
-
-
-	}
+	if (!m_table_)
+		return;
+	const auto column = std::format("NI-DAQ_{}(Volt)", label.channel_index);
+	if (isDisplayed)
+		m_table_->enable_device_col(column);
+	else
+		m_table_->disable_device_col(column);
 }
 
 void cDaqmx::EnableChannelItems(bool isDisplayed)
@@ -2686,10 +2684,10 @@ void cDaqmx::EnableChannelItems(bool isDisplayed)
 		wxString chan_physical_name = chan_addr_ctrl->GetValue();
 		wxString chan_physical_unit = meas_type_ctrl->GetValue();
 
-		//m_plot->add_chan_to_gui(chan_name_str.ToStdString(), chan_physical_name.ToStdString(), chan_physical_unit.ToStdString(), wxColor(COLORS[label.channel_index][0] * 255, COLORS[label.channel_index][1] * 255, COLORS[label.channel_index][2] * 255), label.channel_index);
+		//m_plot->add_chan_to_gui(chan_name_str.ToStdString(), chan_physical_name.ToStdString(), chan_physical_unit.ToStdString(), wxColor(COLORS[label.channel_index % std::size(COLORS)][0] * 255, COLORS[label.channel_index % std::size(COLORS)][1] * 255, COLORS[label.channel_index % std::size(COLORS)][2] * 255), label.channel_index);
 		std::cout << "cSignalTable->getInstance()\n";
 		cSignalTable* sigt = sigt->getInstance();
-		if (!sigt->sig_add(label.channel_index, MEAS_TYPE::DAQ_INSTR, chan_name_str.ToStdString(), chan_physical_name.ToStdString(), chan_physical_unit.ToStdString(), wxColor(COLORS[label.channel_index][0] * 255, COLORS[label.channel_index][1] * 255, COLORS[label.channel_index][2] * 255)))
+		if (!sigt->sig_add(label.channel_index, MEAS_TYPE::DAQ_INSTR, chan_name_str.ToStdString(), chan_physical_name.ToStdString(), chan_physical_unit.ToStdString(), wxColor(COLORS[label.channel_index % std::size(COLORS)][0] * 255, COLORS[label.channel_index % std::size(COLORS)][1] * 255, COLORS[label.channel_index % std::size(COLORS)][2] * 255)))
 		{
 			MessageBox(nullptr, L"Critical error at sig_add in cSignalTable, cannot add the signal.", L"[!] Critical failure.", S_OK);
 		}

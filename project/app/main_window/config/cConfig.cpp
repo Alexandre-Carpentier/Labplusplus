@@ -6,6 +6,9 @@
 // Licence:     LGPL-2.1-or-later
 /////////////////////////////////////////////////////////////////////////////
 #include "cConfig.h"
+#include "DeviceComponents.h"
+#include "cMeasurementmanager.h"
+#include "cDaqmx.h"
 
 //#define _SILENCE_CXX17_ITERATOR_BASE_CLASS_DEPRECATION_WARNING
 //#define _SILENCE_ALL_CXX17_DEPRECATION_WARNINGS
@@ -28,7 +31,7 @@
 #include "cOscope.h"
 #include "c6510ui.h"
 
-cConfig::cConfig(wxWindow* inst, std::shared_ptr <cDeviceMonitor> devmon, cSignalTable* signal_table)
+cConfig::cConfig(wxWindow* inst, std::shared_ptr <cDeviceMonitor> devmon, cSignalTable* signal_table, bool managed)
 {
 	std::cout << "cConfig ctor...\n"; 
 	inst_ = inst; // wxFrame is the parent
@@ -59,125 +62,72 @@ cConfig::cConfig(wxWindow* inst, std::shared_ptr <cDeviceMonitor> devmon, cSigna
 	//	create new instrument as plugin here
 	//
 
-	// Add cDaqmx to plugin vec
+	// Both paths use the same editors, metadata and acquisition session.
+	auto addPage = [this](DeviceDescriptor descriptor, wxPanel* panel, int access,
+		DeviceRegistry::Capture capture, DeviceRegistry::LegacyDriver existing = {})
+	{
+		auto device = std::make_unique<cDevice>();
+		device->set_access_type(access);
+		device->set_device_name(descriptor.model);
+		device->set_measurement_unit(descriptor.unit);
+		PLUGIN_DATA page{};
+		page.name = descriptor.page + L".dll";
+		page.input_count = descriptor.inputs;
+		page.outputcount = descriptor.outputs;
+		page.tableSlots = descriptor.tableSlots;
+		page.signal_count = descriptor.inputs + descriptor.outputs;
+		page.panel = panel;
+		page.device = device.get();
+		builtinMetadata.push_back(std::move(device));
+		plugin_vec.push_back(page);
+		registry.Register(std::move(descriptor), std::move(capture), std::move(existing));
+	};
+
+	auto retain = [](cMeasurement* driver) {
+		return cMeasurementmanager::getInstance()->Retain(driver);
+	};
+	auto fallback = [managed, retain](cMeasurement*& driver) -> DeviceRegistry::LegacyDriver {
+		if (managed)
+			return {};
+		return [retain, &driver] { return retain(driver); };
+	};
+
 	m_daqmx = new cDaqmx(book, m_plot_, signal_table);
-	m_daq_dev = new cDevice();
-	m_daq_dev->set_access_type(ALL);
-	m_daq_dev->set_device_name("NI-DAQ");
-	m_daq_dev->set_measurement_unit("Volt");
-	PLUGIN_DATA Daqmx_struct;
-	Daqmx_struct.name = L"NI-DAQ.dll";
-	Daqmx_struct.input_count = 32;
-	Daqmx_struct.outputcount = 16;
-	Daqmx_struct.signal_count = Daqmx_struct.input_count + Daqmx_struct.outputcount;
-	Daqmx_struct.panel = m_daqmx->get_right_panel();
-	Daqmx_struct.hInst = nullptr;
-	Daqmx_struct.device = m_daq_dev;
-	Daqmx_struct.Attach = nullptr;
-	Daqmx_struct.Dettach = nullptr;
-	Daqmx_struct.PStart = nullptr;
-	Daqmx_struct.PStop = nullptr;
-	plugin_vec.push_back(Daqmx_struct);
+	m_daqmx->UseSession(managed);
+	addPage(DeviceComponents::NiDaqmx(), m_daqmx->get_right_panel(), ALL,
+		[this] { return DeviceComponents::CaptureDaq(*m_daqmx, *m_plot_, acquisitionHeader); },
+		fallback(m_daqmx->m_daq_));
 
-	// Add cPressure to plugin vec
 	m_pressure = new cPressure(book, devmon_, signal_table);
-	cDevice* m_pressure_dev = new cDevice();
-	m_pressure_dev->set_access_type(ALL);
-	m_pressure_dev->set_device_name("PACE6000");
-	m_pressure_dev->set_measurement_unit("Bar");
-	PLUGIN_DATA Pressure_struct;
-	Pressure_struct.name = L"Pace 6000.dll";
-	Pressure_struct.input_count = 1;
-	Pressure_struct.outputcount = 1;
-	Pressure_struct.signal_count = Pressure_struct.input_count + Pressure_struct.outputcount;
-	Pressure_struct.panel = m_pressure->get_right_panel();
-	Pressure_struct.hInst = nullptr;
-	Pressure_struct.device = m_pressure_dev;
-	Pressure_struct.Attach = nullptr;
-	Pressure_struct.Dettach = nullptr;
-	Pressure_struct.PStart = nullptr;
-	Pressure_struct.PStop = nullptr;
-	plugin_vec.push_back(Pressure_struct);
+	addPage({"PACE6000", L"Pace 6000", "Bar", 1, 1}, m_pressure->get_right_panel(), ALL,
+		[this] {
+			m_pressure->save_current_device_config(0);
+			return *m_pressure->GetPressureConfigStruct();
+		}, [this, retain] { return retain(m_pressure->m_pressure_); });
 
-	// Add cVoltage to plugin vec
 	m_voltage = new cVoltage(book, devmon_, signal_table);
-	cDevice* m_voltage_dev = new cDevice();
-	m_voltage_dev->set_access_type(ALL);
-	m_voltage_dev->set_device_name("2280S");
-	m_voltage_dev->set_measurement_unit("Volt");
-	PLUGIN_DATA Voltage_struct;
-	Voltage_struct.name = L"2280S.dll";
-	Voltage_struct.input_count = 1;
-	Voltage_struct.outputcount = 1;
-	Voltage_struct.signal_count = Voltage_struct.input_count + Voltage_struct.outputcount;
-	Voltage_struct.panel = m_voltage->get_right_panel();
-	Voltage_struct.hInst = nullptr;
-	Voltage_struct.device = m_voltage_dev;
-	Voltage_struct.Attach = nullptr;
-	Voltage_struct.Dettach = nullptr;
-	Voltage_struct.PStart = nullptr;
-	Voltage_struct.PStop = nullptr;
-	plugin_vec.push_back(Voltage_struct);
+	m_voltage->UseSession(managed);
+	addPage(DeviceComponents::Keithley2280(), m_voltage->get_right_panel(), ALL,
+		[this] { return DeviceComponents::CaptureSupply(*m_voltage); }, fallback(m_voltage->m_voltage_));
 
-	// Add cVoltage to plugin vec
 	m_voltage_rs = new cVoltageRs(book, devmon_, signal_table);
-	cDevice* m_voltage_rs_dev = new cDevice();
-	m_voltage_rs_dev->set_access_type(ALL);
-	m_voltage_rs_dev->set_device_name("RS6005P");
-	m_voltage_rs_dev->set_measurement_unit("Volt");
-	PLUGIN_DATA VoltageRs_struct;
-	VoltageRs_struct.name = L"RS6005P.dll";
-	VoltageRs_struct.input_count = 1;
-	VoltageRs_struct.outputcount = 1;
-	VoltageRs_struct.signal_count = VoltageRs_struct.input_count + VoltageRs_struct.outputcount;
-	VoltageRs_struct.panel = m_voltage_rs->get_right_panel();
-	VoltageRs_struct.hInst = nullptr;
-	VoltageRs_struct.device = m_voltage_rs_dev;
-	VoltageRs_struct.Attach = nullptr;
-	VoltageRs_struct.Dettach = nullptr;
-	VoltageRs_struct.PStart = nullptr;
-	VoltageRs_struct.PStop = nullptr;
-	plugin_vec.push_back(VoltageRs_struct);
+	m_voltage_rs->UseSession(managed);
+	addPage(DeviceComponents::Rs6005(), m_voltage_rs->get_right_panel(), ALL,
+		[this] { return DeviceComponents::CaptureSupply(*m_voltage_rs); }, fallback(m_voltage_rs->m_voltage_));
 
-	// Add cOscope to plugin vec
 	m_oscope = new cOscope(book, devmon_, signal_table);
-	cDevice* m_oscope_dev = new cDevice();
-	m_oscope_dev->set_access_type(READ);
-	m_oscope_dev->set_device_name("DSOX1202G");
-	m_oscope_dev->set_measurement_unit("Volt");
-	PLUGIN_DATA Oscope_struct;
-	Oscope_struct.name = L"DSOX1202G.dll";
-	Oscope_struct.input_count = 1;
-	Oscope_struct.outputcount = 1;
-	Oscope_struct.signal_count = Oscope_struct.input_count + Oscope_struct.outputcount;
-	Oscope_struct.panel = m_oscope->get_right_panel();
-	Oscope_struct.hInst = nullptr;
-	Oscope_struct.device = m_oscope_dev;
-	Oscope_struct.Attach = nullptr;
-	Oscope_struct.Dettach = nullptr;
-	Oscope_struct.PStart = nullptr;
-	Oscope_struct.PStop = nullptr;
-	plugin_vec.push_back(Oscope_struct);
+	addPage({"DSOX1202G", L"DSOX1202G", "Volt", 1, 1}, m_oscope->get_right_panel(), READ,
+		[this] {
+			m_oscope->save_current_device_config(0);
+			return m_oscope->GetOscopeConfigStruct();
+		}, [this, retain] { return retain(m_oscope->SelectedDriver()); });
 
-	// Add cOscope to plugin vec
 	m_6510ui = new c6510ui(book, devmon_, signal_table);
-	cDevice* m_6510_dev = new cDevice();
-	m_6510_dev->set_access_type(READ);
-	m_6510_dev->set_device_name("DAQ6510");
-	m_6510_dev->set_measurement_unit("Volt");
-	PLUGIN_DATA daq6510_struct;
-	daq6510_struct.name = L"DAQ6510.dll";
-	daq6510_struct.input_count = 1;
-	daq6510_struct.outputcount = 1;
-	daq6510_struct.signal_count = daq6510_struct.input_count + daq6510_struct.outputcount;
-	daq6510_struct.panel = m_6510ui->get_right_panel();
-	daq6510_struct.hInst = nullptr;
-	daq6510_struct.device = m_6510_dev;
-	daq6510_struct.Attach = nullptr;
-	daq6510_struct.Dettach = nullptr;
-	daq6510_struct.PStart = nullptr;
-	daq6510_struct.PStop = nullptr;
-	plugin_vec.push_back(daq6510_struct);
+	addPage({"DAQ6510", L"DAQ6510", "Volt", 1, 1}, m_6510ui->get_right_panel(), READ,
+		[this] {
+			m_6510ui->save_current_device_config(0);
+			return m_6510ui->GetDaq6510ConfigStruct();
+		}, [this, retain] { return retain(m_6510ui->SelectedDriver()); });
 
 	cObjectmanager* manager = manager->getInstance();// Singleton...bad
 	manager->set_daqmx(m_daqmx); // Singleton saver...bad
@@ -273,16 +223,27 @@ cConfig::~cConfig()
 	std::cout << "cConfig dtor...\n";
 	unload_plugins(); 
 	if (m_daqmx) { delete m_daqmx; 	m_daqmx = nullptr;}
-	delete m_daq_dev;
 	delete m_pressure;
 	delete m_oscope;
-	//delete m_pressure_dev;
+	delete m_6510ui;
 	delete m_voltage;
 	delete m_voltage_rs;
 
 	m_pressure = nullptr;
 	m_voltage = nullptr;
 	m_voltage_rs = nullptr;
+}
+
+DriverList cConfig::PrepareAcquisition()
+{
+	acquisitionHeader.clear();
+	return registry.Prepare();
+}
+
+void cConfig::LockAcquisition(bool locked)
+{
+	config_leftpanel_->Enable(!locked);
+	config_rightpanel_->Enable(!locked);
 }
 
 void cConfig::setFrameSize(size_t size)
@@ -456,6 +417,21 @@ wxBoxSizer* cConfig::Get_hsizer()
 cDaqmx* cConfig::get_nidaq()
 {
 	return m_daqmx;
+}
+
+std::vector<std::string> cConfig::OutputColumns() const
+{
+	std::vector<std::string> columns;
+	for (const auto& page : plugin_vec)
+	{
+		if (!page.device)
+			continue;
+		const size_t slots = page.tableSlots ? page.tableSlots : page.outputcount;
+		for (size_t index = 0; index < slots; ++index)
+			columns.push_back(std::format("{}_{}({})", page.device->get_device_name(), index,
+				page.device->get_measurement_unit()));
+	}
+	return columns;
 }
 
 std::vector<cDevice*> cConfig::get_device_vec()

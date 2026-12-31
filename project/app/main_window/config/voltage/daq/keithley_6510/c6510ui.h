@@ -4,6 +4,7 @@
 #include "data_types.h"
 #include <memory>
 
+class cMeasurement;
 class cTable;
 class cDeviceMonitor;
 class cSignalTable;
@@ -17,6 +18,8 @@ public:
 	c6510ui(wxWindow* inst, std::shared_ptr <cDeviceMonitor> devmon, cSignalTable* signal_table);
 	~c6510ui();
 
+	/// Borrow the selected driver for the legacy acquisition adapter.
+	cMeasurement* SelectedDriver() const;
 	int launch_device(); // Start device with current config
 	wxPanel* get_right_panel();
 	CURRENT_DEVICE_CONFIG_STRUCT GetDaq6510ConfigStruct();

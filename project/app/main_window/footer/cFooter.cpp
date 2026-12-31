@@ -115,122 +115,6 @@ void cFooter::startButtonClicked(wxCommandEvent& evt)
 			return;
 		}
 
-			// Sanity check
-
-		size_t measurement_number = meas_manager->get_measurement_pool_size();
-		std::cout << "[*] " << measurement_number << " measurements are in pool.\n";
-		if (measurement_number == 0)
-		{
-			wxCommandEvent evt = wxCommandEvent(wxEVT_COMMAND_TOOL_CLICKED, IDTOOL_SETTINGS);
-			wxPostEvent(inst_, evt);
-			MessageBox(GetFocus(), L"No active device\ntry to enable one instrument first", L"Error", S_OK | MB_ICONERROR);
-			evt.Skip();
-			return;
-		}
-
-			// configure each device
-			
-
-		// Load DAQ System
-		//
-		//
-		cDaqmx* daqconfig = obj_manager->get_daqmx();
-		if (daqconfig->m_daq_ != nullptr)
-		{
-				// Save last change in daq gui fields
-
-			size_t channel_index = daqconfig->get_channel_index();
-			daqconfig->save_current_device_config(channel_index);
-			daqconfig->save_current_chan_config(channel_index);
-
-				// Retrieve current daq config		
-
-			CURRENT_DEVICE_CONFIG_STRUCT *config = nullptr;
-			config = daqconfig->GetDaqConfigStruct();
-
-			daqconfig->serialize(config->device_name.ToStdString());
-
-			int i = 0;
-			int c = 0;
-			std::vector <bool> bChannels = daqconfig->GetChannelEnabledVector();
-			for (auto chan : bChannels)
-			{
-				if (chan == true)
-				{
-					m_plot_->set_signal_name(config->channel_name.at(c), i + m_plot_->GetButtonBaseID());
-					m_plot_->set_signal_filter(FILTER_NONE, i + m_plot_->GetButtonBaseID());
-					m_plot_->set_signal_filter_threshold(0.5, i + m_plot_->GetButtonBaseID());
-					i++;
-				}
-				c++;
-			}
-
-			// Load config in DAQ
-			daqconfig->m_daq_->set_configuration_struct(config);
-		}
-
-		// Load Pressure System
-		//
-		//
-		cPressure* pressureconfig = obj_manager->get_pressuredevice();
-		if (pressureconfig->m_pressure_ != nullptr)
-		{
-			pressureconfig->save_current_device_config(0);
-			CURRENT_DEVICE_CONFIG_STRUCT *config = pressureconfig->GetPressureConfigStruct();
-
-			pressureconfig->m_pressure_->set_configuration_struct(config);
-		}
-
-		// Load Voltage System 1
-		//
-		//
-		cVoltage* voltageconfig = obj_manager->get_voltagedevice();
-		if (voltageconfig->m_voltage_ != nullptr)
-		{
-			voltageconfig->save_current_device_config(0);
-			CURRENT_DEVICE_CONFIG_STRUCT *config = voltageconfig->GetVoltageConfigStruct();
-
-			voltageconfig->m_voltage_->set_configuration_struct(config);
-
-		}
-
-		// Load Voltage System 2
-		//
-		//
-		cVoltageRs* voltagersconfig = obj_manager->get_voltagersdevice();
-		if (voltagersconfig->m_voltage_ != nullptr)
-		{
-			voltagersconfig->save_current_device_config(0);
-			CURRENT_DEVICE_CONFIG_STRUCT *config = voltagersconfig->GetVoltageConfigStruct();
-
-			voltagersconfig->m_voltage_->set_configuration_struct(config);
-		}
-
-		// Load Oscope System
-		//
-		//
-		cOscope* oscope_gui = obj_manager->get_oscopedevice();
-		if (oscope_gui == nullptr)
-		{
-			std::cout << "[!] obj_manager->get_oscopedevice() return nullptr. Exiting.\n";
-			evt.Skip();
-			return;
-		}
-		oscope_gui->save_current_device_config(0);
-
-		// Load Daq6510 System
-		//
-		//
-		c6510ui* c6510ui_gui = obj_manager->get_6510device();
-		if (c6510ui_gui == nullptr)
-		{
-			std::cout << "[!] obj_manager->get_6510device() return nullptr. Exiting.\n";
-			evt.Skip();
-			return;
-		}
-		c6510ui_gui->save_current_device_config(0);
-
-		/////////////////////////////////////////////////////////
 		int iRec = this->combo2->GetCurrentSelection();
 		LOGTYPE Rec = LOGTYPE::TSV;
 		if (iRec == 0)
@@ -258,190 +142,35 @@ void cFooter::startButtonClicked(wxCommandEvent& evt)
 			Rec = LOGTYPE::XLSX;
 		}
 
-		////////////////////////////////////////////////////////////////////////////////
-		// STOP LOOK UP FOR DEVICE
-		////////////////////////////////////////////////////////////////////////////////
-		//cDeviceMonitor* devmon = devmon->getInstance();
-		//devmon->lookup_stop();
-		//cMain* m_main = nullptr;
-		//m_main = dynamic_cast<cMain*>(inst_);
-		//if (m_main)
-			//m_main->StopDiscoverDeviceTimer();
-
-
-
-
-
-		////////////////////////////////////////////////////////////////////////////////
-		// SAVE INSTRUMENT ID TO LOGFILE
-		////////////////////////////////////////////////////////////////////////////////
-
-		/*
-		size_t sizesig = meas_manager->get_measurement_total_channel_number();
-		std::string head;
-		cDeviceIDSaver cDeviceIDSaverDlg(sizesig, this->inst_, IDCDEVICEIDSAVERDLG, "Reccord your instrument ID?");
-		cDeviceIDSaverDlg.Centre();
-		int ret = cDeviceIDSaverDlg.ShowModal();
-		if (ret == wxID_OK)
+		startbtn->Disable();
+		m_config_->LockAcquisition(true);
+		try
 		{
-			head = cDeviceIDSaverDlg.get_header();// save instrument ID in header
+			session.Start(m_config_->PrepareAcquisition());
+			meas_controler = std::make_shared<cMeasurementControler>(cycle_controler, m_config_->getFrameSize());
+			meas_manager->set_measurement_controler(meas_controler);
+			meas_controler->subscribe(m_table_);
+			m_plot_->start_graph(Rec, session.ChannelCount(), m_config_->AcquisitionHeader());
+			if (!m_plot_->get_graph_state())
+				throw std::runtime_error("Failed to start the acquisition graph.");
+
+			double interval = 0;
+			freq->GetValue().ToCDouble(&interval);
+			meas_controler->set_aquisition_rate(interval);
+			displayedStep = -1;
+			displayedLoop = m_table_->get_loop_number();
+			cycle_controler->start();
+			meas_controler->Start(session.Devices());
+			if (!uiTimer.Start(100))
+				throw std::runtime_error("Failed to start the acquisition timer.");
 		}
-		else
+		catch (const std::exception& error)
 		{
-			head = " No instruments ID/SN saved by the user";
-		}
-		*/
-		size_t pos = 0;
-		std::string head;
-		auto daq_config = daqconfig->GetDaqConfigStruct();	
-		for (auto is_enable : daq_config->channel_enabled)
-		{
-			if (is_enable)
-			{
-				head.append(std::format("{}::{}\t", daq_config->device_serial_number[pos].ToStdString(), daq_config->channel_serial_number[pos].ToStdString())); pos++;
-			}
-		}
-
-		////////////////////////////////////////////////////////////////////////////////
-		// START DAQ CTRL
-		////////////////////////////////////////////////////////////////////////////////
-		if (daqconfig->m_daq_ != nullptr)
-		{
-			if (daqconfig->m_daq_->launch_device() < 0)
-			{
-				evt.Skip();
-				return;
-			}
-		}
-
-		// Lock daq interface when running	
-		//daqconfig->previous_chan->Enable(false);
-		//daqconfig->next_chan->Enable(false);
-		for (auto& ch_btn : daqconfig->chanbtn)
-		{
-			ch_btn->Enable(false);
-		}
-		daqconfig->device_group_sizer->GetStaticBox()->Enable(false);
-		daqconfig->channel_group_sizer->GetStaticBox()->Enable(false);
-		daqconfig->channel_linearize_group_sizer->GetStaticBox()->Enable(false);
-		daqconfig->channel_signal_group_sizer->GetStaticBox()->Enable(false);
-
-		////////////////////////////////////////////////////////////////////////////////
-		// START PRESSURE CTRL
-		////////////////////////////////////////////////////////////////////////////////
-		if (pressureconfig->m_pressure_ != nullptr)
-		{
-			if (pressureconfig->m_pressure_->launch_device() < 0)
-			{
-				evt.Skip();
-				return;
-			}
-			// Lock pressure controler interface
-			pressureconfig->device_group_sizer->GetStaticBox()->Enable(false);
-		}
-
-		////////////////////////////////////////////////////////////////////////////////
-		// START VOLTAGE CTRL 1
-		////////////////////////////////////////////////////////////////////////////////
-		if (voltageconfig->m_voltage_ != nullptr)
-		{
-			if (voltageconfig->m_voltage_->launch_device() < 0)
-			{
-				evt.Skip();
-				return;
-			}
-			// Lock pressure controler interface
-			voltageconfig->device_group_sizer->GetStaticBox()->Enable(false);
-		}
-
-		////////////////////////////////////////////////////////////////////////////////
-		// START VOLTAGE CTRL 2
-		////////////////////////////////////////////////////////////////////////////////
-		if (voltagersconfig->m_voltage_ != nullptr)
-		{
-			if (voltagersconfig->m_voltage_->launch_device() < 0)
-			{
-				evt.Skip();
-				return;
-			}
-
-			// Lock pressure controler interface
-			voltagersconfig->device_group_sizer->GetStaticBox()->Enable(false);
-		}
-		////////////////////////////////////////////////////////////////////////////////
-		// START OSCOPE CTRL 
-		////////////////////////////////////////////////////////////////////////////////
-		if (oscope_gui != nullptr)
-		{
-			if (oscope_gui->launch_device() < 0)
-			{
-				std::cout << "[*] OSCOPE	[STOPPED]\n";
-				//std::cout << "[!] oscope_gui->launch_device() return < 0. Exiting.\n";
-				//evt.Skip();
-				//return;
-			}
-			else
-			{
-				std::cout << "[*] OSCOPE	[RUNNING]\n";
-			}
-			oscope_gui->lockBtn(false);
-		}
-
-		////////////////////////////////////////////////////////////////////////////////
-		// START 6510 CTRL 
-		////////////////////////////////////////////////////////////////////////////////
-		if (c6510ui_gui != nullptr)
-		{
-			if (c6510ui_gui->launch_device() < 0)
-			{
-				std::cout << "[*] 6510	[STOPPED]\n";
-				//std::cout << "[!] c6510ui_gui->launch_device() return < 0. Exiting.\n";
-				//evt.Skip();
-				//return;
-			}
-			else
-			{
-				std::cout << "[*] 6510	[RUNNING]\n";
-			}
-			c6510ui_gui->lockBtn(false);
-			
-		}
-
-		////////////////////////////////////////////////////////////////////////////////
-		// MEASUREMENT MANAGER
-		////////////////////////////////////////////////////////////////////////////////
-		meas_manager->start_all_devices();
-
-		////////////////////////////////////////////////////////////////////////////////
-		// MEASUREMENT CONTROLER
-		////////////////////////////////////////////////////////////////////////////////
-		std::cout << "Launching Measurement controler\n";
-		meas_controler = make_shared<cMeasurementControler>(cycle_controler, m_config_->getFrameSize());
-		meas_manager->set_measurement_controler(meas_controler);
-		meas_controler->subscribe(m_table_);
-	
-		size_t sizesig = meas_manager->get_measurement_total_channel_number();
-		m_plot_->start_graph(Rec, sizesig, head);
-		if (!m_plot_->get_graph_state())
-		{
-			FinishAcquisition(false);
+			StopAcquisition();
+			wxLogError("%s", wxString::FromUTF8(error.what()));
 			return;
 		}
-
-		double interval = 0;
-		freq->GetValue().ToCDouble(&interval);
-		meas_controler->set_aquisition_rate(interval);
-		displayedStep = -1;
-		displayedLoop = m_table_->get_loop_number();
-		cycle_controler->start();
-		meas_controler->start();
-		if (!uiTimer.Start(100))
-		{
-			FinishAcquisition(false);
-			wxLogError("Failed to start the acquisition timer.");
-			return;
-		}
-
+		startbtn->Enable();
 		startbtn->SetBackgroundColour(wxColor(250, 80, 90));
 		startbtn->SetLabelText(L"Stop");	
 	}
@@ -486,15 +215,17 @@ void cFooter::StopAcquisition()
 {
 	wxASSERT(wxIsMainThread());
 	uiTimer.Stop();
-	if (!meas_controler)
-		return;
-
-	meas_controler->stop();
-	cycle_controler->stop();
-	m_plot_->stop_graph();
-	meas_manager->stop_all_devices();
-	meas_manager->set_measurement_controler(nullptr);
-	meas_controler.reset();
+	if (meas_controler)
+	{
+		meas_controler->stop();
+		cycle_controler->stop();
+		m_plot_->stop_graph();
+		meas_manager->set_measurement_controler(nullptr);
+		meas_controler.reset();
+	}
+	session.Stop();
+	m_config_->LockAcquisition(false);
+	startbtn->Enable();
 }
 
 void cFooter::FinishAcquisition(bool interactive)
@@ -504,44 +235,6 @@ void cFooter::FinishAcquisition(bool interactive)
 		StopAcquisition();
 		startbtn->SetBackgroundColour(wxColor(180, 250, 90));
 		startbtn->SetLabelText(L"Start");
-
-		cDaqmx* daqconfig = obj_manager->get_daqmx();
-		cPressure* pressureconfig = obj_manager->get_pressuredevice();
-		cVoltage* voltageconfig = obj_manager->get_voltagedevice();
-		cVoltageRs* voltagersconfig = obj_manager->get_voltagersdevice();
-		cOscope* oscope_gui = obj_manager->get_oscopedevice();
-		c6510ui* c6510ui_gui = obj_manager->get_6510device();
-
-		if ( (daqconfig->m_daq_ == nullptr) && (pressureconfig == nullptr) && (voltageconfig == nullptr) && (oscope_gui == nullptr))
-		{
-			wxCommandEvent evt = wxCommandEvent(wxEVT_COMMAND_TOOL_CLICKED, IDTOOL_SETTINGS);
-			wxPostEvent(inst_, evt);
-			MessageBox(GetFocus(), L"No device loaded", 0, S_OK | MB_ICONERROR);
-			evt.Skip();
-			return;
-		}
-		else
-		{
-			// Unlock daq interface when not running 
-			daqconfig->previous_chan->Enable(true);
-			daqconfig->next_chan->Enable(true);
-			for (auto& ch_btn : daqconfig->chanbtn)
-			{
-				ch_btn->Enable(true);
-			}
-			daqconfig->device_group_sizer->GetStaticBox()->Enable(true);
-			daqconfig->channel_group_sizer->GetStaticBox()->Enable(true);
-			daqconfig->channel_linearize_group_sizer->GetStaticBox()->Enable(true);
-			daqconfig->channel_signal_group_sizer->GetStaticBox()->Enable(true);
-
-			// Unlock pressure controler interface
-			pressureconfig->device_group_sizer->GetStaticBox()->Enable(true);
-			voltageconfig->device_group_sizer->GetStaticBox()->Enable(true);
-			voltagersconfig->device_group_sizer->GetStaticBox()->Enable(true);
-			//oscopeconfig->device_group_sizer->GetStaticBox()->Enable(true);
-			oscope_gui->lockBtn(true);
-			c6510ui_gui->lockBtn(true);
-		}
 
 		if (!interactive)
 			return;

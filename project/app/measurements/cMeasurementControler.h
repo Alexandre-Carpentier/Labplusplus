@@ -30,6 +30,7 @@ private:
 	CURRENT_VALUE_STRUCT currentValues;
 	std::shared_ptr<cCycleControler> m_cyclecontroler;
 	size_t m_frame_size = 1;
+	std::vector<cMeasurement*> devices;
 public:
 
 	cObjectmanager* obj_manager = nullptr;
@@ -52,6 +53,8 @@ public:
 	double GetAcquisitionTimeMs() const { return acquisitionTimeMs.load(); }
 	void poll(std::stop_token token);
 	void start();
+	/// Start polling the exact drivers launched by the session.
+	void Start(const std::vector<cMeasurement*>& snapshot);
 	void stop();
 	/// Read the sampling interval in milliseconds from any thread.
 	double get_aquisition_rate() const;

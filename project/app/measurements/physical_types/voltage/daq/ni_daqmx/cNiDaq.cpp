@@ -9,6 +9,7 @@
 
 #include "cMeasurement.h"
 #include <string>
+#include <stdexcept>
 #include <print>
 #include <wx/log.h>
 
@@ -67,17 +68,7 @@ extern DAQmxGetDevAIPhysicalChans_ mDAQmxGetDevAIPhysicalChans;
 
 extern DAQmxCfgSampClkTiming_ mDAQmxCfgSampClkTiming;
 
-cNiDaq::cNiDaq()
-{
-    std::cout << "cNiDaq ctor...\n";
-    analog_taskHandle = nullptr;
-    digital_taskHandle;
-    ZeroMemory(digital_taskHandle, MAX_CHAN);
-
-    result.buffer;
-    result.buffer_size = 0;
-    DAQret = 0;
-};
+cNiDaq::cNiDaq() = default;
 
 std::string cNiDaq::device_name() { return std::string("NI-DAQ"); }
 MEAS_TYPE cNiDaq::device_type() { return DAQ_INSTR; };
@@ -128,74 +119,48 @@ size_t cNiDaq::chan_write_count()
 
 void cNiDaq::set_configuration_struct(CURRENT_DEVICE_CONFIG_STRUCT *config_struct)
 {
-    assert(config_struct->channel_enabled.size() <= 48);
-    assert(config_struct->channel_index <= 48);
-    assert(config_struct->chan_number <= 48);
-
     config_struct_ = *config_struct;
+    const auto& enabled = config_struct_.channel_enabled;
+    if (enabled.size() > max_chan_number)
+        throw std::invalid_argument("NI-DAQ channel limit exceeded.");
+    for (size_t channel = 0; channel < enabled.size(); ++channel)
+    {
+        if (!enabled[channel])
+            continue;
+        if (channel >= config_struct_.channel_mode.size() || channel >= config_struct_.channel_permision.size()
+            || channel >= config_struct_.channel_name.size())
+            throw std::invalid_argument("Incomplete NI-DAQ channel settings.");
+
+        slopes[channel] = 1.0;
+        shifts[channel] = 0.0;
+        if (config_struct_.channel_mode[channel] == CHANANALOG)
+        {
+            config_struct_.channel_linearize_slope[channel].ToCDouble(&slopes[channel]);
+            config_struct_.channel_linearize_shift[channel].ToCDouble(&shifts[channel]);
+        }
+    }
 }
 
 int cNiDaq::launch_device()
 {
-    std::cout << "[*] cNiDaq->launching...\n";
-    if (config_struct_.device_name.size() == 0)
+    if (config_struct_.device_name.empty() || !mDAQmxSelfTestDevice || !chan_count())
+        return -1;
+
+    if (mDAQmxSelfTestDevice(config_struct_.device_name) < 0)
     {
-        std::cout << "[!] launch_device() failed. Error configuration structure empty...\n";
+        MessageBox(0, 0, L"DAQmxSelfTestDevice Failed", 0);
         return -1;
     }
 
-        // Setup DAQmx
-
-    if (0 != mDAQmxSelfTestDevice(config_struct_.device_name))
-    {
-        MessageBox(0, 0, L"DAQmxSelfTestDevice Failed", 0);
-    }
-
-        // Check compatible measurement
-
-    int32 meas_types[29] = { 0 }; // officially 29 different type is supported by NI
-    if (0 != mDAQmxGetDevAISupportedMeasTypes(config_struct_.device_name, meas_types, _countof(meas_types)))
-    {
-        // DAQmx_Val_Voltage 	    10322 	Voltage measurement.
-        // DAQmx_Val_Temp_TC 	    10303 	Temperature measurement using a thermocouple.
-        // DAQmx_Val_Temp_Thrmstr   10302 	Temperature measurement using a thermistor.     
-        bool bvolt = false; bool btc = false; bool bthm = false;
-
-        for (auto& meastype : meas_types)
-        {
-            if (meastype == DAQmx_Val_Voltage)
-                bvolt = true;
-
-            if (meastype == DAQmx_Val_Temp_TC)
-                btc = true;
-
-            if (meastype == DAQmx_Val_Temp_Thrmstr)
-                bthm = true;
-        }
-
-        if (!(bvolt == true && btc == true && bthm == true))
-        {
-            MessageBox(0, L"Be carefull your DAQ system desn't support Voltage,Thermocouple and Thermistor measurements.", L"DAQmxGetDevAISupportedMeasTypes Warnings", 0);
-        }
-    }
-
-    char producttype[256] = "";
-    mDAQmxGetDevProductType(config_struct_.device_name, producttype, sizeof(producttype)); // Indicates the product name of the device.
-
-    char modulenames[256] = "";
-    mDAQmxGetDevChassisModuleDevNames(config_struct_.device_name, modulenames, sizeof(modulenames));
-
     int analog_count = 0;
-    DAQret = mDAQmxCreateTask("", &analog_taskHandle);
-    if (0 != DAQret)
+    auto DAQret = mDAQmxCreateTask("", &analog_taskHandle);
+    if (DAQret < 0)
     {
         MessageBox(0, 0, L"DAQmxCreateTask for analog channels Failed", 0);
+        return -1;
     }
 
-    int digital_count = 0;
-
-
-    for (int c = 0; c < config_struct_.chan_number; c++)
+    for (size_t c = 0; c < config_struct_.channel_enabled.size(); ++c)
     {
         if (config_struct_.channel_enabled[c] == true)
         {
@@ -212,29 +177,6 @@ int cNiDaq::launch_device()
             if (config_struct_.channel_mode.at(c) == CHANANALOG)
             {
                 analog_count++;
-                //char* Cscalename = NULL;
-                int DAQ_customscale = DAQmx_Val_Volts;
-                if (config_struct_.channel_linearize[c].compare("No") != 0)
-                {
-                    DAQ_customscale = DAQmx_Val_Volts;
-
-                    std::string scale_name = config_struct_.channel_linearize[c].ToStdString();
-                    //Cscalename = new char[scale_name.length() + 1];
-                    //strcpy(Cscalename, scale_name.c_str());
-
-                    double scale_slope = 0.0;
-                    config_struct_.channel_linearize_slope[c].ToCDouble(&scale_slope);
-                    double scale_intercept = 0.0;
-                    config_struct_.channel_linearize_shift[c].ToCDouble(&scale_intercept);
-                    /*
-                    DAQret = DAQmxCreateLinScale(scale_name.c_str(), scale_slope, scale_intercept, DAQmx_Val_Volts, config_struct_.channel_linearize_unit[c].c_str());
-                    if (0 != DAQret)
-                    {
-                        MessageBox(0, 0, L"DAQmxCreateLinScale Failed", 0);
-                    }
-                    */
-                }
-
                 // Voltage
                 // 
                 // Create an appropriate chan with DAQmxCreateAIVoltageChan()
@@ -274,12 +216,12 @@ int cNiDaq::launch_device()
                         DAQmx_Val_Volts, // return Volt or custom scale
                         NULL);
 
-                    if (0 != DAQret)
+                    if (DAQret < 0)
                     {
                         MessageBox(0, 0, L"DAQmxCreateAIVoltageChan() Failed", 0);
                         mDAQmxClearTask(analog_taskHandle);
                         analog_taskHandle = nullptr;
-                        return 0;
+                        return -1;
                     }
 
                     // If mDAQmxCfgSampClkTiming used: hardware add to the buffer values continuously
@@ -298,26 +240,27 @@ int cNiDaq::launch_device()
                 // Create an appropriate chan with DAQmxCreateAIThrmcplChan()
                 if (config_struct_.channel_type[c].compare(L"Thermocouple") == 0)
                 {
-                    std::cout << "[!] TC chan: " << chan.c_str() << "name " << name.c_str() << "AnalogHandle" << analog_taskHandle << "\n";
+                    double minimum = 0.0, maximum = 0.0;
+                    if (!config_struct_.channel_tc_min[c].ToCDouble(&minimum)
+                        || !config_struct_.channel_tc_max[c].ToCDouble(&maximum) || minimum >= maximum)
+                        return -1;
                     DAQret = mDAQmxCreateAIThrmcplChan(
                         analog_taskHandle,
                         chan.c_str(),           // DEV1/ai0
                         name.c_str(),           // Chan0
-                        -100.0,                 // -100°C min
-                        200.0,                  // 200°C max
-                        DAQmx_Val_DegC,         // We are European °C
-                        DAQmx_Val_T_Type_TC,    // TODO: add different type in the panel
+                        minimum, maximum, DAQmx_Val_DegC,
+                        config_struct_.channel_tc_type[c] == "K" ? DAQmx_Val_K_Type_TC : DAQmx_Val_T_Type_TC,
                         DAQmx_Val_BuiltIn,      // Built in cold junction measurement because it is easier
                         0,                      // not used
                         ""                      // not used
                     );
 
-                    if (0 != DAQret)
+                    if (DAQret < 0)
                     {
                         MessageBox(0, 0, L"DAQmxCreateAIThrmcplChan() Failed", 0);
                         mDAQmxClearTask(analog_taskHandle);
                         analog_taskHandle = nullptr;
-                        return 0;
+                        return -1;
                     }
 
                 }
@@ -342,12 +285,12 @@ int cNiDaq::launch_device()
                         0.3                     // Steinhart equation C
                     );
 
-                    if (0 != DAQret)
+                    if (DAQret < 0)
                     {
                         MessageBox(0, 0, L"DAQmxCreateAIThrmstrChanIex() Failed", 0);
                         mDAQmxClearTask(analog_taskHandle);
                         analog_taskHandle = nullptr;
-                        return 0;
+                        return -1;
                     }
 
                 }
@@ -355,12 +298,13 @@ int cNiDaq::launch_device()
             else if (config_struct_.channel_mode.at(c) == CHANDIGITAL)
             {
                 DAQret = mDAQmxCreateTask("", &digital_taskHandle[c]);
-                if (0 != DAQret)
+                if (DAQret < 0)
                 {
                     MessageBox(0, 0, L"DAQmxCreateTask for digital channels Failed", 0);
+                    return -1;
                 }
 
-                digital_count++;
+
                 // Digital in
                 // 
                 // Create an appropriate chan with DAQmxCreateDIChan()
@@ -373,12 +317,12 @@ int cNiDaq::launch_device()
                         DAQmx_Val_ChanPerLine   // lineGrouping:  DAQmx_Val_ChanPerLine/ DAQmx_Val_ChanForAllLines              
                     );
 
-                    if (0 != DAQret)
+                    if (DAQret < 0)
                     {
                         MessageBox(0, 0, L"DAQmxCreateDIChan() Failed", 0);
                         mDAQmxClearTask(digital_taskHandle[c]);
                         digital_taskHandle[c] = nullptr;
-                        return 0;
+                        return -1;
                     }
                 }
                 // Digital out
@@ -393,12 +337,12 @@ int cNiDaq::launch_device()
                         DAQmx_Val_ChanForAllLines/* DAQmx_Val_ChanPerLine */  // lineGrouping:  DAQmx_Val_ChanPerLine/ DAQmx_Val_ChanForAllLines              
                     );
 
-                    if (0 != DAQret)
+                    if (DAQret < 0)
                     {
                         MessageBox(0, 0, L"DAQmxCreateDOChan() Failed", 0);
                         mDAQmxClearTask(digital_taskHandle[c]);
                         digital_taskHandle[c] = nullptr;
-                        return 0;
+                        return -1;
                     }
                 }
             }
@@ -408,559 +352,140 @@ int cNiDaq::launch_device()
     if (analog_count > 0)
     {
         DAQret = mDAQmxStartTask(analog_taskHandle);
-        if (0 != DAQret)
+        if (DAQret < 0)
         {
             MessageBox(0, 0, L"DAQmxStartTask Failed", 0);
             mDAQmxStopTask(analog_taskHandle);
             mDAQmxClearTask(analog_taskHandle);
             analog_taskHandle = nullptr;
+            return -1;
         }
     }
     else { mDAQmxClearTask(analog_taskHandle); analog_taskHandle = nullptr; }
 
-    if (digital_count > 0)
+    for (auto task : digital_taskHandle)
     {
-        for (auto& task : digital_taskHandle)
-        {
-            DAQret = mDAQmxStartTask(task);
-            if (0 != DAQret)
-            {
-                mDAQmxStopTask(task);
-                mDAQmxClearTask(task);
-                std::cout << "[*] DAQmxStopTask() in Usb6001.cpp\n";
-                std::cout << "[*] DAQmxClearTask() in Usb6001.cpp\n";
-                task = nullptr;
-            }
-        }
+        if (task && mDAQmxStartTask(task) < 0)
+            return -1;
     }
-    else 
-    {
-        for (auto& task : digital_taskHandle)
-        {
-                mDAQmxStopTask(task);
-                mDAQmxClearTask(task);
-                std::cout << "[*] No digital input clearing the task\n";
-                task = nullptr;
-        }
-    }
-
-    size_t nb_sig = chan_count();
-    std::cout << "[*] result.buffer_size set to " << nb_sig << " in Usb6001.cpp\n";
-    result.buffer_size = nb_sig;
-
-    std::cout << "[*] DAQmxStartTask() in Usb6001.cpp\n";
 
     return 0;
 }
 
+// DAQmx groups analog samples by task channel. Digital lines each have a separate task.
+bool cNiDaq::ReadChannels(int samples)
+{
+    size_t analogCount = 0;
+    for (size_t channel = 0; channel < config_struct_.channel_enabled.size(); ++channel)
+    {
+        if (!config_struct_.channel_enabled[channel])
+            continue;
+        if (config_struct_.channel_mode[channel] == CHANANALOG)
+        {
+            ++analogCount;
+            continue;
+        }
+
+        uInt8 value{};
+        int32 count{}, bytes{};
+        if (mDAQmxReadDigitalLines(digital_taskHandle[channel], 1, 2.0, DAQmx_Val_GroupByChannel,
+            &value, 1, &count, &bytes, nullptr) < 0 || count != 1)
+            return false;
+        digitalSamples[channel] = value;
+    }
+
+    if (!analogCount)
+        return true;
+    analogSamples.resize(analogCount * samples);
+    int32 count{};
+    return mDAQmxReadAnalogF64(analog_taskHandle, samples, 2.0, DAQmx_Val_GroupByChannel,
+        analogSamples.data(), static_cast<uInt32>(analogSamples.size()), &count, nullptr) >= 0
+        && count == samples;
+}
+
+double cNiDaq::AnalogValue(size_t channel, size_t offset) const
+{
+    return slopes[channel] * analogSamples[offset] + shifts[channel];
+}
+
 DATAS cNiDaq::read()
-{ 
-    int32 chan_type = 0;
-    char buff[512]=""; 
-    double timeout_s = 2.0;
+{
+    DATAS result;
+    if (!ReadChannels(2))
+        return result;
 
-    int position = 0;
-    size_t AIO_number = 0;
-    size_t AI_number = 0;
-    size_t AO_number = 0;
-
-    size_t DIO_number = 0;
-    size_t DI_number = 0;
-    size_t DO_number = 0;
-
-    std::vector<uInt8> results;
-
-    for (auto type : config_struct_.channel_mode)
+    size_t offset = 0;
+    for (size_t channel = 0; channel < config_struct_.channel_enabled.size(); ++channel)
     {
-        if (type == CHANANALOG)
+        if (!config_struct_.channel_enabled[channel])
+            continue;
+        double value = digitalSamples[channel];
+        if (config_struct_.channel_mode[channel] == CHANANALOG)
         {
-            if (config_struct_.channel_enabled.at(position))
-            {
-                if (config_struct_.channel_permision.at(position) == CHANREAD)
-                {
-                    AI_number++;
-                }
-                else
-                {
-                    AO_number++;
-                }
-                AIO_number++;
-            }      
+            value = (AnalogValue(channel, offset) + AnalogValue(channel, offset + 1)) / 2.0;
+            offset += 2;
         }
-        if (type == CHANDIGITAL)
-        {
-            if (config_struct_.channel_enabled.at(position))
-            {
-                if (config_struct_.channel_permision.at(position) == CHANWRITE)
-                {
-                    DO_number++;
-                }
-                else
-                {
-                    DI_number++;
-                }
-                DIO_number++;
-            }
-        }         
-        position++;
-    }
-
-    if (AIO_number > 0)
-    {
-        //DAQmxGetTaskName(taskHandle, buff, 256);// "_unnamedTask<0>"
-
-        
-        DAQret = mDAQmxGetTaskChannels(analog_taskHandle, buff, 512);// "Digital0" 
-
-        // Tokenize buff
-        std::vector<std::string> channel_task_name;
-        std::string string_task = buff; 
-        string_task.append(",");
-        size_t pos = string_task.find(",");
-        while (pos != std::string::npos and pos>0)
-        {
-            if (pos > 0)
-            {
-                channel_task_name.push_back(string_task.substr(0, pos));            
-            }
-            string_task.erase(0, pos);
-            pos = string_task.find(",");
-        }
-       
-        /*
-        strcat(buff, ",");
-        const char* separator = ",";
-        char* strToken = strtok(buff, separator);
-        if (strToken != NULL)
-        {
-            std::string tok = strToken;
-            channel_task_name.push_back(tok);
-        }
-        while (strToken != NULL) {
-            printf("%s\n", strToken);
-            strToken = strtok(NULL, separator);
-            if (strToken != NULL)
-            {
-                std::string tok = strToken;
-                channel_task_name.push_back(tok);
-            }               
-        }
-        */
-
-        assert(channel_task_name.size() > 0);
-        for (auto& token : channel_task_name)
-        {
-            DAQret = mDAQmxGetAIMeasType(analog_taskHandle, token.c_str(), &chan_type);
-        }
-
-        //if (chan_type == DAQmx_Val_Voltage || chan_type == DAQmx_Val_Temp_TC || chan_type == DAQmx_Val_Temp_Thrmstr)
-        //{
-
-            int32 read_nb = 0;
-            DAQret = mDAQmxReadAnalogF64(analog_taskHandle, sample_number, timeout_s, DAQmx_Val_GroupByChannel, multiple_data, result.buffer_size * sample_number, &read_nb, NULL); // Read multiple sample
-            if (read_nb != sample_number)
-            {
-                std::cout << "[!] DAQmxReadAnalogF64() read issue in Usb6001.cpp\n";
-            }
-
-            if (0 != DAQret)
-            {
-                wxLogError("[!] DAQmxReadAnalogF64 failed (%d).", static_cast<int>(DAQret));
-                mDAQmxClearTask(analog_taskHandle);
-                //TODO: exit
-            }
-
-            // averaging
-            for (int k = 0; k < AIO_number; k++)
-            {
-                result.buffer[k] = 0.0;
-                for (int i = sample_number * k; i < sample_number * (k + 1); i++)
-                {
-                    result.buffer[k] += multiple_data[i];
-                }
-                result.buffer[k] = result.buffer[k] / sample_number;
-            }
-
-            // scaling
-            for (int j = 0; j < AIO_number; j++)
-            {
-                double a = 0.0;
-                double b = 0.0;
-                config_struct_.channel_linearize_slope[j].ToCDouble(&a);
-                config_struct_.channel_linearize_shift[j].ToCDouble(&b);
-                result.buffer[j] = a * result.buffer[j] + b;
-            }
-        //}
-    }
-    if(DIO_number>0)
-    {
-        for (auto& task : digital_taskHandle)
-        {
-            if (task)
-            {
-                char digital_chan_names[512] = "";
-                DAQret = mDAQmxGetTaskChannels(digital_taskHandle, digital_chan_names, 512);// "Digital0" 
-                std::cout << "[*] Digital task channel: " << digital_chan_names << "\n";
-            }
-        }
-
-        if (DI_number > 0)
-        {
-            uInt8 read_buffer[48];
-            memset(read_buffer, 0, 48);
-            int32 sample_read = 0;
-            int32 bytes_per_samples = 0;
-
-            // Digital input
-            DAQret = mDAQmxReadDigitalLines(digital_taskHandle, 1, timeout_s, DAQmx_Val_GroupByChannel, read_buffer, DIO_number, &sample_read, &bytes_per_samples, NULL);
-            if (DAQret != 0)
-            {
-                //MessageBox(0, L"Failed at DAQmxReadDigitalLines()", 0, 0);
-            }
-
-            for (int i = 0; i < sample_read; i++)
-            {
-                result.buffer[DI_number + i] = read_buffer[i];
-            }
-        }
-        else if (DO_number > 0)
-        {
-            uInt8 read_buffer[1];
-
-            
-            size_t total_sample_read = 0;
-            for (auto& task : digital_taskHandle)
-            {
-                if (task)
-                {
-                    int32 sample_read = 0;
-                    int32 bytes_per_samples = 0;
-
-                    uInt32 chan_number_in_task = 0;
-                    mDAQmxGetTaskNumChans(task, &chan_number_in_task);
-                    std::cout << "[*] Chan number: " << chan_number_in_task << "in current task.\n";
-
-                    // Digital input
-                    DAQret = mDAQmxReadDigitalLines(task, DAQmx_Val_Auto, timeout_s, DAQmx_Val_GroupByChannel, read_buffer, 1, &sample_read, &bytes_per_samples, NULL);
-                    total_sample_read += sample_read;
-
-                    results.push_back(read_buffer[0]);
-
-                    if (DAQret != 0)
-                    {
-                        //MessageBox(0, L"Failed at DAQmxReadDigitalLines()", 0, 0);
-                    }
-                    chan_number_in_task++;
-                }
-            }
-            
-            for (int i = 0; i < total_sample_read; i++)
-            {
-                result.buffer[AIO_number + i] = static_cast<double>(results[i]); // concat after Analog input
-            }
-            
-        }
+        result.buffer[result.buffer_size++] = value;
     }
     return result;
 }
 
 CHUNKS cNiDaq::read_multiple()
 {
-    assert(analog_taskHandle);
-    int32 chan_type = 0;
-    char buff[512] = "";
-    double timeout_s = 2.0;
-
-    int position = 0;
-    size_t AIO_number = 0;
-    size_t AI_number = 0;
-    size_t AO_number = 0;
-
-    size_t DIO_number = 0;
-    size_t DI_number = 0;
-    size_t DO_number = 0;
-
-    std::vector<uInt8> results;
-
-    for (auto type : config_struct_.channel_mode)
+    if (!ReadChannels(MAX_FRAME))
+        return {};
+    CHUNKS result(chan_count());
+    size_t offset = 0, output = 0;
+    for (size_t channel = 0; channel < config_struct_.channel_enabled.size(); ++channel)
     {
-        if (type == CHANANALOG)
+        if (!config_struct_.channel_enabled[channel])
+            continue;
+        auto& frame = result[output++];
+        if (config_struct_.channel_mode[channel] == CHANANALOG)
         {
-            if (config_struct_.channel_enabled.at(position))
-            {
-                if (config_struct_.channel_permision.at(position) == CHANREAD)
-                {
-                    AI_number++;
-                }
-                else
-                {
-                    AO_number++;
-                }
-                AIO_number++;
-            }
+            for (auto& sample : frame)
+                sample = AnalogValue(channel, offset++);
         }
-        if (type == CHANDIGITAL)
-        {
-            if (config_struct_.channel_enabled.at(position))
-            {
-                if (config_struct_.channel_permision.at(position) == CHANWRITE)
-                {
-                    DO_number++;
-                }
-                else
-                {
-                    DI_number++;
-                }
-                DIO_number++;
-            }
-        }
-        position++;
+        else
+            frame.fill(digitalSamples[channel]);
     }
-
-    if (AIO_number > 0)
-    {
-        //DAQmxGetTaskName(taskHandle, buff, 256);// "_unnamedTask<0>"
-
-        DAQret = mDAQmxGetTaskChannels(analog_taskHandle, buff, 512);// "Digital0" 
-
-        // Tokenize buff
-        std::vector<std::string> channel_task_name;
-        std::string string_task = buff;
-        string_task.append(",");
-        size_t pos = string_task.find(",");
-        while (pos != std::string::npos and pos > 0)
-        {
-            if (pos > 0)
-            {
-                channel_task_name.push_back(string_task.substr(0, pos));
-            }
-            string_task.erase(0, pos);
-            pos = string_task.find(",");
-        }
-
-        assert(channel_task_name.size() > 0);
-        for (auto& token : channel_task_name)
-        {
-            DAQret = mDAQmxGetAIMeasType(analog_taskHandle, token.c_str(), &chan_type);
-        }
-
-        int32 read_nb = 0;
-        DAQret = mDAQmxReadAnalogF64(analog_taskHandle, sample_numbers, timeout_s, DAQmx_Val_GroupByChannel, multiple_data, 1 * sample_numbers, &read_nb, NULL); // Read multiple sample
-        if (read_nb != sample_numbers)
-        {
-            std::cout << "[!] DAQmxReadAnalogF64() read issue in cNIDaq.cpp\n";
-        }
-
-        if (0 != DAQret)
-        {
-            if (DAQret == -200279)
-            {
-                std::print(" 	Onboard device memory overflow. Because of system and/or bus-bandwidth limitations, the driver could not read data from the device fast enough to keep up with the device throughput. Reduce your sample rate. If your data transfer method is interrupts, try using DMA or USB Bulk. You can also use a product with more onboard memory or reduce the number of programs your computer is executing concurrently. ");
-            }
-            if (DAQret == -200279)
-            {
-                std::print("The application is not able to keep up with the hardware acquisition. Increasing the buffer size, reading the data more frequently, or specifying a fixed number of samples to read instead of reading all available samples might correct the problem. \n");
-            }
-            wxLogError("[!] DAQmxReadAnalogF64 failed (%d).", static_cast<int>(DAQret));
-        }
-      
-        // Nombre d'échantillons à copier (ne pas dépasser MAX_FRAME)
-        size_t frames_to_copy = (sample_numbers < MAX_FRAME) ? static_cast<size_t>(sample_numbers) : MAX_FRAME;
-        for (size_t i = 0; i < frames_to_copy; ++i)
-        {
-            arr[i] = static_cast<double>(multiple_data[i]);
-        }
-        // remplir le reste avec 0.0 si nécessaire
-        for (size_t i = frames_to_copy; i < MAX_FRAME; ++i)
-        {
-            arr[i] = 0.0;
-        }
-        
-        result_multiple.clear();
-        result_multiple.push_back(arr);
-    }
-    if (DIO_number > 0)
-    {
-        for (auto& task : digital_taskHandle)
-        {
-            if (task)
-            {
-                char digital_chan_names[512] = "";
-                DAQret = mDAQmxGetTaskChannels(digital_taskHandle, digital_chan_names, 512);// "Digital0" 
-                std::cout << "[*] Digital task channel: " << digital_chan_names << "\n";
-            }
-        }
-
-        if (DI_number > 0)
-        {
-            uInt8 read_buffer[48];
-            memset(read_buffer, 0, 48);
-            int32 sample_read = 0;
-            int32 bytes_per_samples = 0;
-
-            // Digital input
-            DAQret = mDAQmxReadDigitalLines(digital_taskHandle, 1, timeout_s, DAQmx_Val_GroupByChannel, read_buffer, DIO_number, &sample_read, &bytes_per_samples, NULL);
-            if (DAQret != 0)
-            {
-                //MessageBox(0, L"Failed at DAQmxReadDigitalLines()", 0, 0);
-            }
-
-            for (int i = 0; i < sample_read; i++)
-            {
-                result.buffer[DI_number + i] = read_buffer[i];
-            }
-        }
-        else if (DO_number > 0)
-        {
-            uInt8 read_buffer[1];
-
-
-            size_t total_sample_read = 0;
-            for (auto& task : digital_taskHandle)
-            {
-                if (task)
-                {
-                    int32 sample_read = 0;
-                    int32 bytes_per_samples = 0;
-
-                    uInt32 chan_number_in_task = 0;
-                    mDAQmxGetTaskNumChans(task, &chan_number_in_task);
-                    std::cout << "[*] Chan number: " << chan_number_in_task << "in current task.\n";
-
-                    // Digital input
-                    DAQret = mDAQmxReadDigitalLines(task, DAQmx_Val_Auto, timeout_s, DAQmx_Val_GroupByChannel, read_buffer, 1, &sample_read, &bytes_per_samples, NULL);
-                    total_sample_read += sample_read;
-
-                    results.push_back(read_buffer[0]);
-
-                    if (DAQret != 0)
-                    {
-                        //MessageBox(0, L"Failed at DAQmxReadDigitalLines()", 0, 0);
-                    }
-                    chan_number_in_task++;
-                }
-            }
-
-            for (int i = 0; i < total_sample_read; i++)
-            {
-                //result_multiple.buffer[AIO_number + i] = static_cast<double>(results[i]); // concat after Analog input
-            }
-
-        }
-    }
-    return result_multiple;
+    return result;
 }
 
 void cNiDaq::set(double* value, size_t length)
 {
-    assert(length < MAX_CHAN);
-    assert(value != nullptr);
+    if (!value || length != chan_write_count())
+        return;
 
-    double timeout_s = 2.0;
-    bool bAutostart = true;
-    uInt8 write_buffer[MAX_CHAN];
-    ZeroMemory(write_buffer, sizeof(write_buffer));
-    int32 sample_written = 0;
-
-    // populate write buffer 
-
-    for (uInt8 i = 0; i < length; i ++)
+    size_t output = 0;
+    for (size_t channel = 0; channel < config_struct_.channel_enabled.size(); ++channel)
     {
-        std::cout << "[*] length: " << length << "\n";
-        std::cout << "[*] double[0][1][2][3]: " << *value << " " << *(value + 1) << " " << *(value + 2) << " " << *(value + 3) << "\n";
-        
-        if (*(value + i) > 0.0)
-        {
-            write_buffer[i] = (uInt8)1;
-        }     
-        else
-        {
-            write_buffer[i] = (uInt8)0;
-        }
-    }
-
-    // write
-
-   // if (digital_taskHandle)
-   // {
-    //    DAQret = DAQmxWriteDigitalLines(digital_taskHandle, 2, bAutostart, timeout_s, DAQmx_Val_GroupByChannel, write_buffer, &sample_written, NULL);
-
-    //    if (DAQret != 0)
-     //   {
-    //        std::cout << "[!] DAQ digital write failed\n";
-    //    }
-   // }
-
-    uInt8 cmd[1];
-
-    int i = 0;
-    for (auto& task : digital_taskHandle)
-    {
-        if (task != nullptr)
-        {
-            if (*(value + i) > 0.0)
-                cmd[0] = 1;
-            else
-                cmd[0] = 0;
-
-            DAQret = mDAQmxWriteDigitalLines(task, 1, bAutostart, timeout_s, DAQmx_Val_GroupByChannel, cmd, &sample_written, NULL);
-            if (DAQret != 0)
-            {
-                std::cout << "[!] DAQ digital write failed\n";
-            }
-            i++;
-            std::cout << "\n";
-        }    
+        if (!digital_taskHandle[channel] || config_struct_.channel_permision[channel] != CHANWRITE)
+            continue;
+        const uInt8 command = value[output++] > 0.0 ? 1 : 0;
+        int32 written{};
+        if (mDAQmxWriteDigitalLines(digital_taskHandle[channel], 1, true, 2.0, DAQmx_Val_GroupByChannel,
+            &command, &written, nullptr) < 0 || written != 1)
+            std::cerr << "[!]NI-DAQ digital write failed.\n";
     }
 }
 
 void cNiDaq::stop_device()
 {
-    std::cout << "cNiDaq->stoping...\n";
-    if (analog_taskHandle != nullptr)
-    {
-        mDAQmxStopTask(analog_taskHandle);
-        mDAQmxClearTask(analog_taskHandle);
-        std::cout << "[*] DAQmxStopTask() in Usb6001.cpp\n";
-        std::cout << "[*] DAQmxClearTask() in Usb6001.cpp\n";
-        analog_taskHandle = nullptr;
-    }
-    //if (digital_taskHandle != nullptr)
-    //{
-    for (auto& task : digital_taskHandle)
-    {
-        if (task != nullptr)
+    const auto release = [](TaskHandle& task) {
+        if (task)
         {
             mDAQmxStopTask(task);
             mDAQmxClearTask(task);
-            std::cout << "[*] DAQmxStopTask() in Usb6001.cpp\n";
-            std::cout << "[*] DAQmxClearTask() in Usb6001.cpp\n";
             task = nullptr;
         }
-    }
-    //}
+    };
+    release(analog_taskHandle);
+    for (auto& task : digital_taskHandle)
+        release(task);
 }
 
 cNiDaq::~cNiDaq()
 {
-    std::cout << "cNiDaq dtor...\n";
-    if (analog_taskHandle != nullptr)
-    {
-        mDAQmxStopTask(analog_taskHandle);
-        mDAQmxClearTask(analog_taskHandle);
-        std::cout << "[*] DAQmxStopTask() in Usb6001.cpp\n";
-        std::cout << "[*] DAQmxClearTask() in Usb6001.cpp\n";
-        analog_taskHandle = nullptr;
-    }
-    for (auto& task : digital_taskHandle)
-    {
-        if (task != nullptr)
-        {
-            mDAQmxStopTask(task);
-            mDAQmxClearTask(task);
-            task = nullptr;
-        }
-    }
-};
-
-
+    stop_device();
+}

@@ -5,6 +5,7 @@
 // Copyright:   (c) Alexandre CARPENTIER
 // Licence:     LGPL-2.1-or-later
 /////////////////////////////////////////////////////////////////////////////
+#include "AcquisitionSession.h"
 #include "cOscope.h"
 #include <wx/dcbuffer.h>
 #include <wx/combobox.h>
@@ -122,7 +123,7 @@ struct cOscope::Oscopeimpl {
 	wxFileConfig* cfg = nullptr;
 
 	DEVICE_CONFIG_STRUCT label;		// Control label configuration struct in memory
-	CURRENT_DEVICE_CONFIG_STRUCT config; // Current selected configuration
+	CURRENT_DEVICE_CONFIG_STRUCT config{}; // Current selected configuration
 	// Signal color map
 	float COLORS[3] =
 	{
@@ -192,7 +193,7 @@ void cOscope::Oscopeimpl::RefreshPort()
 		full_name.append(dev.get_type());
 
 		label.device_name.push_back(full_name);
-		addr_ctrl->Append(full_name);
+		addr_ctrl->Append(full_name, new wxStringClientData(dev.get_addr()));
 	}
 	addr_ctrl->Append("Simulated");
 	addr_ctrl->SetSelection(0);
@@ -215,6 +216,10 @@ void cOscope::save_current_device_config(int channel_index)
 	// Device name
 	pimpl->config.device_name = "DSOX1202G";
 	pimpl->config.device_addr = pimpl->addr_ctrl->GetValue();
+	const int selected = pimpl->addr_ctrl->GetSelection();
+	if (selected != wxNOT_FOUND && pimpl->addr_ctrl->HasClientObjectData())
+		if (auto* address = dynamic_cast<wxStringClientData*>(pimpl->addr_ctrl->GetClientObject(selected)))
+			pimpl->config.device_addr = address->GetData();
 
 	return;
 }
@@ -393,10 +398,10 @@ void cOscope::Oscopeimpl::OnOscopeEnableBtn(wxCommandEvent& evt)
 
 
 			// Remove old range
-			signal_table_->slot_remove_range(MEAS_TYPE::VOLTAGE_CONTROLER_INSTR);
+			signal_table_->slot_remove_range(SignalGroup::Scope);
 
 			// Add a new range
-			if (!signal_table_->slot_register(MEAS_TYPE::VOLTAGE_CONTROLER_INSTR))
+			if (!signal_table_->slot_register(SignalGroup::Scope))
 			{
 				MessageBox(nullptr, L"Critical error in cSignalTable, cannot register new signal range.", L"[!] Critical failure.", S_OK);
 			}
@@ -524,7 +529,7 @@ void cOscope::Oscopeimpl::EnableOscopeChannel(bool isDisplayed)
 		DestroySubsystem();
 
 		std::cout << "cSignalTable->getInstance()\n";
-		if (!signal_table_->sig_remove(MEAS_TYPE::VOLTAGE_CONTROLER_INSTR, 0))
+		if (!signal_table_->sig_remove(SignalGroup::Scope, 0))
 		{
 			MessageBox(nullptr, L"Critical error at slot_register in cSignalTable, cannot register oscope signal.", L"[!] Critical failure.", S_OK);
 		}
@@ -540,7 +545,7 @@ void cOscope::Oscopeimpl::EnableOscopeChannel(bool isDisplayed)
 		std::cout << "cSignalTable->getInstance()\n";
 
 		std::string instr_name = addr_ctrl->GetValue().ToStdString();
-		if (!signal_table_->sig_add(0, MEAS_TYPE::VOLTAGE_CONTROLER_INSTR, "DSOX1202G", instr_name, "Volt", wxColor(45, 30, 30)))
+		if (!signal_table_->sig_add(0, SignalGroup::Scope, "DSOX1202G", instr_name, "Volt", wxColor(45, 30, 30)))
 		{
 			MessageBox(nullptr, L"Critical error at slot_register in cSignalTable, cannot register oscope signal.", L"[!] Critical failure.", S_OK);
 		}
@@ -563,21 +568,17 @@ CURRENT_DEVICE_CONFIG_STRUCT cOscope::GetOscopeConfigStruct()
 	return pimpl->config;
 }
 
+cMeasurement* cOscope::SelectedDriver() const
+{
+	return pimpl->m_oscope_;
+}
+
 int cOscope::launch_device()
 {
 	if (pimpl->m_oscope_ == nullptr)
 	{
 		return -1;
 	}
-
-	// Clean address
-	std::size_t pos = 0;
-	for (size_t i = 0; i < 4; i++)
-	{
-		pos += pimpl->config.device_addr.find("::", pos); // Find end of correct addr
-	}	
-	pimpl->config.device_addr = pimpl->config.device_addr.substr(0, pos-1); // resize
-
 
 	pimpl->m_oscope_->set_configuration_struct(&pimpl->config);
 	//return pimpl->m_oscope_->launch_device();

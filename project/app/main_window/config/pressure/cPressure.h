@@ -22,7 +22,7 @@ class cPressure : public wxFrame
 {
 private:
 	DEVICE_CONFIG_STRUCT label{};		// Control label configuration struct in memory
-	CURRENT_DEVICE_CONFIG_STRUCT config; // Current selected configuration
+	CURRENT_DEVICE_CONFIG_STRUCT config{}; // Current selected configuration
 	cSignalTable* signal_table_ = nullptr;
 
 public:

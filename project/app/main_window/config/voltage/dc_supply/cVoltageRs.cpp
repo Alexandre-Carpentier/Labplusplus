@@ -5,6 +5,7 @@
 // Copyright:   (c) Alexandre CARPENTIER
 // Licence:     LGPL-2.1-or-later
 /////////////////////////////////////////////////////////////////////////////
+#include "AcquisitionSession.h"
 #include "cVoltageRs.h"
 #include <wx/dcbuffer.h>
 #include "enum.h"
@@ -123,7 +124,7 @@ void cVoltageRs::RefreshPort()
 		full_name.append(dev.get_type());
 
 		label.device_name.push_back(full_name);
-		addr_ctrl->Append(full_name);
+		addr_ctrl->Append(full_name, new wxStringClientData(dev.get_addr()));
 	}
 	addr_ctrl->Append("Simulated");
 	addr_ctrl->SetSelection(0);
@@ -148,6 +149,10 @@ void cVoltageRs::save_current_device_config(int channel_index)
 	//config.device_name = label.device_name[iSelection];
 	config.device_name = "RS6005P";
 	config.device_addr = addr_ctrl->GetValue();
+	const int selected = addr_ctrl->GetSelection();
+	if (selected != wxNOT_FOUND && addr_ctrl->HasClientObjectData())
+		if (auto* address = dynamic_cast<wxStringClientData*>(addr_ctrl->GetClientObject(selected)))
+			config.device_addr = address->GetData();
 
 	return;
 }
@@ -261,10 +266,10 @@ void cVoltageRs::OnVoltageEnableBtn(wxCommandEvent& evt)
 			//m_plot->resize_chan_number_to_gui(element_nb+1);
 
 			// Remove old range
-			signal_table_->slot_remove_range(MEAS_TYPE::VOLTAGE_CONTROLER_INSTR);
+			signal_table_->slot_remove_range(SignalGroup::Rs6005);
 
 			// Add a new range
-			if (!signal_table_->slot_register_range(2, MEAS_TYPE::VOLTAGE_CONTROLER_INSTR)) // 2 slot, I+V
+			if (!signal_table_->slot_register_range(2, SignalGroup::Rs6005)) // 2 slot, I+V
 			{
 				MessageBox(nullptr, L"Critical error in cSignalTable, cannot register new signal range.", L"[!] Critical failure.", S_OK);
 			}
@@ -293,6 +298,13 @@ void cVoltageRs::OnVoltageEnableBtn(wxCommandEvent& evt)
 
 void cVoltageRs::OnVoltageAddrSelBtn(wxCommandEvent& evt)
 {
+	if (sessionManaged)
+	{
+		save_current_device_config(0);
+		evt.Skip();
+		return;
+	}
+
 	// Destroy and release previous ressource
 
 	DestroySubsystem();
@@ -403,11 +415,11 @@ void cVoltageRs::EnableVoltageChannel(bool isDisplayed)
 		DestroySubsystem();
 
 		std::cout << "cSignalTable->getInstance()\n";
-		if (!signal_table_->sig_remove(MEAS_TYPE::VOLTAGE_CONTROLER_INSTR, 1))
+		if (!signal_table_->sig_remove(SignalGroup::Rs6005, 1))
 		{
 			MessageBox(nullptr, L"Critical error at slot_register in cSignalTable, cannot register voltage signal.", L"[!] Critical failure.", S_OK);
 		}
-		if (!signal_table_->sig_remove(MEAS_TYPE::VOLTAGE_CONTROLER_INSTR, 0))
+		if (!signal_table_->sig_remove(SignalGroup::Rs6005, 0))
 		{
 			MessageBox(nullptr, L"Critical error at slot_register in cSignalTable, cannot register voltage signal.", L"[!] Critical failure.", S_OK);
 		}
@@ -430,11 +442,11 @@ void cVoltageRs::EnableVoltageChannel(bool isDisplayed)
 
 		std::cout << "cSignalTable->getInstance()\n";
 		std::string instr_name = addr_ctrl->GetValue().ToStdString();
-		if (!signal_table_->sig_add(0, MEAS_TYPE::VOLTAGE_CONTROLER_INSTR, "RS6005P_A", instr_name, "Amp", wxColor(25, 200, 130)))
+		if (!signal_table_->sig_add(0, SignalGroup::Rs6005, "RS6005P_A", instr_name, "Amp", wxColor(25, 200, 130)))
 		{
 			MessageBox(nullptr, L"Critical error at slot_register in cSignalTable, cannot register voltage signal.", L"[!] Critical failure.", S_OK);
 		}
-		if (!signal_table_->sig_add(1, MEAS_TYPE::VOLTAGE_CONTROLER_INSTR, "RS6005P_V", instr_name, "V", wxColor(200, 27, 27)))
+		if (!signal_table_->sig_add(1, SignalGroup::Rs6005, "RS6005P_V", instr_name, "V", wxColor(200, 27, 27)))
 		{
 			MessageBox(nullptr, L"Critical error at slot_register in cSignalTable, cannot register voltage signal.", L"[!] Critical failure.", S_OK);
 		}

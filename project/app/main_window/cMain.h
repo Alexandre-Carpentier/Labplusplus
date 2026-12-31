@@ -14,6 +14,9 @@
 #include"cInicfg.h"
 #include"cSignalTable.h"
 
+// 0 creates NI-DAQmx and DC supply drivers at Start. 1 uses the legacy address handlers.
+#define LABPLUSPLUS_LEGACY_DEVICES 0
+
 class cDeviceMonitor;
 
 class cMain

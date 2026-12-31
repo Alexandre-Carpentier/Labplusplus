@@ -11,6 +11,8 @@
 #include <format>
 #include <cassert>
 #include <thread>
+#include <atomic>
+#include <mutex>
 
 #include "cUsb.h"
 #include "cVisa.h"
@@ -27,12 +29,14 @@
 class cSupplyusb : public cMeasurement {
 private:
 	CURRENT_DEVICE_CONFIG_STRUCT config_struct_;
-	double current_fake_value = 5.0;
+	std::atomic<double> setpoint{0.0};
+	std::mutex readingMutex;
+	double readpoint[2]{};
 	DATAS result;
 
 	cProtocolFactory factory;
 	std::unique_ptr<IProtocol> device;
-	err_struct err;
+	bool connected = false;
 
 	std::jthread acquireloop;
 	void acquire(std::stop_token token);

@@ -18,7 +18,6 @@ class cNiDaqsim : public cMeasurement {
 private:
 	CURRENT_DEVICE_CONFIG_STRUCT config_struct_;
 	DATAS result;
-	double *current_fake_value=nullptr;
 public:
 
 	cNiDaqsim();

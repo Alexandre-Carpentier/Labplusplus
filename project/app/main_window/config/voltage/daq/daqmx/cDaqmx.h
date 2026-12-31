@@ -32,10 +32,14 @@ private:
 	cSignalTable* signal_table_ = nullptr;
 	cImagePanel* InstrImg = nullptr;
 	DEVICE_CONFIG_STRUCT label;		// Control label configuration struct in memory
-	CURRENT_DEVICE_CONFIG_STRUCT config; // Current selected configuration
+	CURRENT_DEVICE_CONFIG_STRUCT config{};
+	bool sessionManaged = false; // Current selected configuration
 	void set_chan_mode(int access);
 	void set_chan_mode(int access, int chan_number);
 public:
+	/// Defer driver creation to the session while retaining the legacy editor.
+	void UseSession(bool enabled) { sessionManaged = enabled; }
+
 	// Signal color map
 	float COLORS[32][3] =
 	{

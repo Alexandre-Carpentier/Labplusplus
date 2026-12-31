@@ -22,10 +22,14 @@ static wxPanel* voltagers_instrument_rightpanel_ = nullptr;
 class cVoltageRs : public wxFrame
 {
 private:
-	DEVICE_CONFIG_STRUCT label;		// Control label configuration struct in memory
-	CURRENT_DEVICE_CONFIG_STRUCT config; // Current selected configuration
+	DEVICE_CONFIG_STRUCT label{};		// Control label configuration struct in memory
+	CURRENT_DEVICE_CONFIG_STRUCT config{};
+	bool sessionManaged = false; // Current selected configuration
 	cSignalTable* signal_table_ = nullptr;
 public:
+	/// Defer driver creation to the session while retaining the legacy editor.
+	void UseSession(bool enabled) { sessionManaged = enabled; }
+
 	// Signal color map
 	float COLORS[3] =
 	{

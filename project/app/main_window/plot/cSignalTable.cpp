@@ -72,57 +72,23 @@ size_t cSignalTable::get_slot_signal_count(size_t id)
 
 bool cSignalTable::slot_register_range(int length, size_t id)
 {
-	std::list<CHAN_LEGEND_STRUCT>::iterator it;
-	it = chan_list.begin();
+	if (length < 0 || static_cast<size_t>(length) > get_slot_signal_count(VOID_INSTR))
+		return false;
 
-	size_t counter = 0;
-	while (it->id != MEAS_TYPE::VOID_INSTR)
+	for (auto& channel : chan_list)
 	{
-		if (counter == sig_count_)
+		if (!length)
+			break;
+		if (channel.id == VOID_INSTR)
 		{
-			std::cout << "[!] Error at slot_register_range() max signal is reached\n";
-			return false;
-		}
-		if (it->id == id) // count only 
-		{
-			counter++;
-		}
-
-		it++;
-	}
-
-	if ((counter + length) > sig_count_)
-	{
-		std::cout << "[!] Error at slot_register_range() can't allocate more than max signal available \"" << sig_count_ << "\".\n";
-		length = sig_count_;
-	}
-
-	// Reserve sig space here
-	for (auto& chan : chan_list)
-	{
-		if (chan.id == MEAS_TYPE::VOID_INSTR)
-		{
-			if (length > 0)
-			{
-				chan.id = id;
-				chan.channel_legend_addr = std::string("slot free");
-				chan.channel_legend_addr = "/addr";
-				chan.channel_legend_unit = "Volt";
-				chan.channel_legend_color = wxColor(90, 90, 90);
-				chan.channel_legend_max_value = 0.0;
-				chan.channel_legend_min_value = 0.0;
-				chan.channel_legend_average_value = 0.0;
-				length--;
-			}
+			channel = {id, "slot free", "/addr", "Volt", 0.0, 0.0, 0.0, wxColor(90, 90, 90)};
+			--length;
 		}
 	}
-	/*
-	for (int i = 0; i < length; i++)
-	{
-		*it = { type, std::string("slot free"), "/addr", "Volt", 0.0, 0.0, 0.0, wxColor(90, 90, 90) };
-		it++;
-	}
-	*/
+	// Keep each instrument contiguous and in acquisition order regardless of activation order.
+	chan_list.sort([](const auto& left, const auto& right) {
+		return left.id != VOID_INSTR && (right.id == VOID_INSTR || left.id < right.id);
+	});
 	return true;
 }
 
@@ -134,7 +100,7 @@ bool cSignalTable::slot_remove_range(size_t id)
 		if (chan.id == id)
 		{
 			chan.id = MEAS_TYPE::VOID_INSTR;
-			chan.channel_legend_addr = std::string("slot free");
+			chan.channel_legend_name = "slot free";
 			chan.channel_legend_addr = "/addr";
 			chan.channel_legend_unit = "Volt";
 			chan.channel_legend_color = wxColor(90, 90, 90);
@@ -148,46 +114,7 @@ bool cSignalTable::slot_remove_range(size_t id)
 
 bool cSignalTable::slot_register(size_t id)
 {
-	for (auto& chan : chan_list)
-	{
-		if (chan.id == MEAS_TYPE::VOID_INSTR)
-		{
-			// register the new signal
-			chan.id = id;
-			chan.channel_legend_addr = std::string("slot free");
-			chan.channel_legend_addr = "/addr";
-			chan.channel_legend_unit = "Volt";
-			chan.channel_legend_color = wxColor(90, 90, 90);
-			chan.channel_legend_max_value = 0.0;
-			chan.channel_legend_min_value = 0.0;
-			chan.channel_legend_average_value = 0.0;		
-			return true;
-		}
-	}
-	return false;
-
-	///////////////////////////////////////////////////////////////////
-	/*
-	std::list<CHAN_LEGEND_STRUCT>::iterator it;
-	it = chan_list.begin();
-
-	size_t counter = 0;
-	while (it->type == MEAS_TYPE::VOID_INSTR)
-	{
-		if (counter == sig_count_)
-		{
-			std::cout << "[!] Error at slot_register_range() max signal is reached\"" << sig_count_ << "\".\n";
-			return false;
-		}
-		counter++;
-		it++;
-	}
-
-	// Reserve sig space here
-	it->type = type;
-
-	return true;
-	*/
+	return slot_register_range(1, id);
 }
 
 bool cSignalTable::slot_remove(size_t id, size_t pos)
@@ -200,7 +127,7 @@ bool cSignalTable::slot_remove(size_t id, size_t pos)
 			if (currentpos = pos)
 			{
 				chan.id = MEAS_TYPE::VOID_INSTR;
-				chan.channel_legend_addr = std::string("slot free");
+				chan.channel_legend_name = "slot free";
 				chan.channel_legend_addr = "/addr";
 				chan.channel_legend_unit = "Volt";
 				chan.channel_legend_color = wxColor(90, 90, 90);

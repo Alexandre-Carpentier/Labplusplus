@@ -6,6 +6,7 @@
 // Licence:     LGPL-2.1-or-later
 /////////////////////////////////////////////////////////////////////////////
 #pragma once
+#include "AcquisitionSession.h"
 class cTable;
 class cConfig;
 class cMeasurementControler;
@@ -56,6 +57,7 @@ class wxScaleButton;
 class cFooter : public wxEvtHandler
 {
 private:
+	AcquisitionSession session;
 	wxTimer uiTimer{this};
 	int displayedStep = -1;
 	int displayedLoop = -1;

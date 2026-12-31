@@ -143,15 +143,8 @@ cTable::cTable(wxWindow* inst, cConfig *m_config)
 	table_rightpanel_ = new wxPanel(inst, IDCTABLEPANELRIGHT, wxDefaultPosition, inst->FromDIP(wxSize(600, 600)), wxSUNKEN_BORDER);
 	table_rightpanel_->SetBackgroundColour(wxColor(240, 240, 240));
 
-	// Retrieve ADDON information
-	std::vector<std::string>name_vec = m_config_->get_plugin_name_vec();
-	std::vector<std::string>unit_vec = m_config_->get_plugin_unit_vec();
-	std::vector<size_t>output_vec = m_config_->get_plugin_output_number();
-
-	for (auto& outp : output_vec)
-	{
-		output_number += outp;
-	}
+	const auto columns = m_config_->OutputColumns();
+	output_number = columns.size();
 
 	// Create a wxGrid object
 	grid = new wxGrid(table_rightpanel_, IDCTABLEGRID, wxDefaultPosition, inst->FromDIP(wxSize(600, 600)), wxSUNKEN_BORDER);
@@ -165,39 +158,12 @@ cTable::cTable(wxWindow* inst, cConfig *m_config)
 	//grid->UseNativeColHeader(true);
 
 	int pos = 0;
-	//grid->SetColLabelValue(pos, "Pace 6000 (bar)");
-	size_t elements = name_vec.size(); // total item
-
-	int j = 0; // output_vec index
-	for (auto& output : output_vec)
+	for (const auto& column : columns)
 	{
-		if (output == 0)
-		{
-			continue;
-		}
-
-		std::string name = name_vec.at(j); std::string unit = unit_vec.at(j);  
-		
-		for (int n = 0; n < output; n++) // Add each output from output_vec
-		{			
-			std::string col_name = name + std::format("_{}", n) + std::string("(") + unit + std::string(")");
-			
-			grid->SetColLabelValue(pos, col_name);
-			grid->SetColSize(pos, 0); // Hide it
-			col_enable.push_back(false);
-			pos++; // col index
-		}
-
-		j++; // output_vec index
+		grid->SetColLabelValue(pos, column);
+		grid->SetColSize(pos++, 0);
+		col_enable.push_back(false);
 	}
-
-	//grid->SetColLabelValue(1, "Voltage (V)");
-	//grid->SetColLabelValue(2, "Flow (SCCM)");
-	//grid->SetColLabelValue(3, "Temperature (°C)");
-	//grid->SetColLabelValue(4, "Position (m)");
-	//grid->SetColLabelValue(5, "Force set (N)");
-	//grid->SetColLabelValue(1, "Triger H (V)");
-	//grid->SetColLabelValue(2, "Triger L (V)");
 
 	grid->SetColLabelValue(pos, "Jump to (i)");
 	pos++;
@@ -267,10 +233,7 @@ cTable::cTable(wxWindow* inst, cConfig *m_config)
 	m_config_->set_table(this); // share cTable with plugin
 
 	// Deserialize
-	for (auto name : name_vec)
-	{
-		deserialize(name);
-	}
+	deserialize({});
 }
 
 cTable::~cTable()
@@ -278,11 +241,7 @@ cTable::~cTable()
 	std::cout << "cTable dtor...\n";
 
 	// Serialize
-	std::vector<std::string>name_vec = m_config_->get_plugin_name_vec();
-	for (auto name : name_vec)
-	{
-		serialize(name);
-	}
+	serialize({});
 
 	delete stat; // TODO wxwidget delete stat automatically ?
 	stat = nullptr;
@@ -349,7 +308,7 @@ std::vector<STEPSTRUCT> cTable::get_step_table()
 			// put all std::pair in a vector
 			std::string name = grid->GetColLabelValue(col).ToStdString();
 			double value = wxAtof(grid->GetCellValue(row, col));
-			if (grid->GetColSize(col) != 0)
+			if (col_enable.at(col))
 			{
 				step.controler_vec.push_back(std::make_pair(name, value));
 			}

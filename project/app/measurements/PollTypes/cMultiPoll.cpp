@@ -122,14 +122,21 @@ void cMultiPoll::read_instruments()
 	assert(m_meas_pool.size() < MAX_CHAN);
 	assert(MAX_FRAME <= 4096);
 
+	double sampleRate = 0.0;
 	for (auto meas : m_meas_pool)
 	{
 
 			// Read data from instruments
 
 		chunks = meas->read_multiple();
-		assert(chunks.size() > 0);
-		assert(chunks.size() <= MAX_CHAN);
+		if (sampleRate == 0.0)
+			sampleRate = chunks.get_rate_hz();
+		if (chunks.size() == 0 || chunks.size() != meas->chan_count()
+			|| datas_pack.size() + chunks.size() > MAX_CHAN)
+		{
+			std::cerr << "[!]Skipping incomplete acquisition block.\n";
+			return;
+		}
 
 			// Stack all frames
 
@@ -154,7 +161,7 @@ void cMultiPoll::read_instruments()
 		};
 
 	double initial_time = tick.get_tick();
-	double dt = chunks.get_rate_hz();
+	double dt = sampleRate;
 	frame timestamps = create_time_stamp(initial_time, dt);
 
 		// Send all points to plot module

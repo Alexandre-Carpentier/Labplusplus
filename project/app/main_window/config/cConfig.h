@@ -8,6 +8,7 @@
 #pragma once
 #include <wx/wx.h>
 #include <wx/simplebook.h>
+#include "AcquisitionSession.h"
 
 class cSignalTable;
 class cTable;
@@ -39,7 +40,9 @@ private:
 	cTable* m_table_ = nullptr;
 	cPlot* m_plot_ = nullptr;
 	cDaqmx* m_daqmx = nullptr;
-	cDevice* m_daq_dev = nullptr;
+	DeviceRegistry registry;
+	std::vector<std::unique_ptr<cDevice>> builtinMetadata;
+	std::string acquisitionHeader;
 	cPressure* m_pressure = nullptr;
 	cVoltage* m_voltage = nullptr;
 	cVoltageRs* m_voltage_rs = nullptr;
@@ -69,14 +72,21 @@ private:
 		// Signal configuration
 		size_t input_count;
 		size_t outputcount;
+		size_t tableSlots = 0;
 		size_t signal_count;
 		short uniqueID;
 	};
 	std::vector<PLUGIN_DATA> plugin_vec;
 
 public:
-	cConfig(wxWindow* inst, std::shared_ptr <cDeviceMonitor> devmon, cSignalTable* signal_table);
+	cConfig(wxWindow* inst, std::shared_ptr <cDeviceMonitor> devmon, cSignalTable* signal_table, bool managed = true);
 	~cConfig();
+	/// Collect enabled built-ins in graph order, including legacy selections.
+	DriverList PrepareAcquisition();
+	/// Return the instrument serial numbers for the prepared session.
+	const std::string& AcquisitionHeader() const { return acquisitionHeader; }
+	/// Freeze configuration pages during acquisition without changing individual control states.
+	void LockAcquisition(bool locked);
 	void setFrameSize(size_t size);
 	size_t getFrameSize();
 	void OnClickdrop(wxMouseEvent& evt);
@@ -94,6 +104,8 @@ public:
 	c6510ui* get_daq6510device();
 	cDaqmx* get_nidaq();
 
+	/// Build cycle column labels from the same model metadata as the configuration pages.
+	std::vector<std::string> OutputColumns() const;
 	std::vector<cDevice*> get_device_vec();
 	std::vector<std::string> get_plugin_name_vec();
 	std::vector<std::string> get_plugin_unit_vec();
