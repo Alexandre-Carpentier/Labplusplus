@@ -108,7 +108,8 @@ cConfig::cConfig(wxWindow* inst, std::shared_ptr <cDeviceMonitor> devmon, cSigna
 	m_voltage = new cVoltage(book, devmon_, signal_table);
 	m_voltage->UseSession(managed);
 	addPage(DeviceComponents::Keithley2280(), m_voltage->get_right_panel(), ALL,
-		[this] { return DeviceComponents::CaptureSupply(*m_voltage); }, fallback(m_voltage->m_voltage_));
+		[this] { return DeviceComponents::CaptureSupply(*m_voltage); }, 
+		fallback(m_voltage->m_voltage_));
 
 	m_voltage_rs = new cVoltageRs(book, devmon_, signal_table);
 	m_voltage_rs->UseSession(managed);

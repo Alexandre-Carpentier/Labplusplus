@@ -1,4 +1,4 @@
-## TASK1 
+## TASK: 
 
 Target functionnality:  The construction of an instrument is separated in two part.
 The view: Loaded by main_window/configcConfig.h/cpp.

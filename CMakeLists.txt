@@ -35,6 +35,7 @@ message("[*] Configuring ${PROJECT_NAME}...")
 add_subdirectory(project) 
 
 add_subdirectory(ai-check-arch) 
-add_subdirectory(ai-check-functionnality)
+add_subdirectory(aiCheckInstruments)
+add_subdirectory(aiCheckPlot)
 
 message("[*] ${PROJECT_NAME} built.")

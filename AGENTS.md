@@ -12,6 +12,8 @@
 - Include function/method documentation for public APIs
 
 ### Code Style
+- Code as to be minimized.
+- Only check success and dismiss all errors if possible.
 - Variable names are in camelCase.
 - Classes, functions and types names are in PascalCase.
 - Respect SOLID principles if possible.

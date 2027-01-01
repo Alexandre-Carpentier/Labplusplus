@@ -12,7 +12,7 @@ set(CMAKE_CXX_STANDARD 23)
 
 ############################################################
 # Launch the architecture review
-project(doFunctionnalCheck)
+project(aiCheckPlot)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
 message("[*] Building ${PROJECT_NAME}")
@@ -21,16 +21,12 @@ if(NOT CODEX_EXECUTABLE)
     set(CODEX_EXECUTABLE "codex")
 endif()
 
-add_executable(doFunctionnalCheck main.cpp)
-target_compile_definitions(doFunctionnalCheck PRIVATE
+add_executable(aiCheckPlot main.cpp)
+if(WIN32)
+    target_link_libraries(aiCheckPlot PRIVATE shell32)
+endif()
+
+target_compile_definitions(aiCheckPlot PRIVATE
     CODEX_PATH="${CODEX_EXECUTABLE}"
     REVIEW_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}"
-)
-
-add_custom_target(ai-check-functionnality
-    COMMAND doFunctionnalCheck --new-console
-    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-    COMMENT "Running Codex functionnal review"
-    USES_TERMINAL
-    VERBATIM
 )
